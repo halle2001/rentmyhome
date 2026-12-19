@@ -1,6 +1,6 @@
 // Data for hosts (homes, guide sections, stays) and guests (the guide for one stay).
 // Two backends with the same functions: Supabase when config.js has settings, otherwise a demo kept on this device.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../config.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, DB_SCHEMA, MEDIA_BUCKET } from "../config.js";
 import { buildGuide, newGuestCode, normalizeCode, todayIn } from "./guide.js";
 import { lsGet, lsSet, uuid } from "./util.js";
 
@@ -12,6 +12,7 @@ let sb = null;
 export function initAuth(onChange) {
   if (!cloudEnabled()) { onChange("DEMO", null); return; }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    db: { schema: DB_SCHEMA || "public" },
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" }
   });
   let last;
@@ -56,7 +57,7 @@ export async function deleteAccount() {
     const d = await supa.getHome(h.id);
     await supa.removeMedia(d.sections.flatMap(s => (s.media || []).map(m => m.path))).catch(() => { });
   }
-  const { error } = await sb.rpc("delete_my_account");
+  const { error } = await sb.rpc("delete_my_data");
   if (error) throw error;
   await sb.auth.signOut({ scope: "local" });
 }
@@ -102,11 +103,11 @@ const supa = {
   async deleteStay(id) { ok(await sb.from("stays").delete().eq("id", id)); },
   async guestGuide(code) { return ok(await sb.rpc("guest_guide", { p_code: code })); },
   /* photos and videos */
-  async uploadMedia(path, blob, type) { ok(await sb.storage.from("media").upload(path, blob, { contentType: type, upsert: false, cacheControl: "604800" })); },
-  async removeMedia(paths) { if (paths.length) ok(await sb.storage.from("media").remove(paths)); },
+  async uploadMedia(path, blob, type) { ok(await sb.storage.from(BUCKET()).upload(path, blob, { contentType: type, upsert: false, cacheControl: "604800" })); },
+  async removeMedia(paths) { if (paths.length) ok(await sb.storage.from(BUCKET()).remove(paths)); },
   async mediaUrls(paths) {
     if (!paths.length) return {};
-    const data = ok(await sb.storage.from("media").createSignedUrls(paths, 6 * 3600));
+    const data = ok(await sb.storage.from(BUCKET()).createSignedUrls(paths, 6 * 3600));
     return Object.fromEntries(data.filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]));
   },
   /* co-hosts */
@@ -119,6 +120,7 @@ const supa = {
 
 /* ---------- demo backend: everything in this browser ---------- */
 const DEMO_KEY = "rmh-demo";
+const BUCKET = () => MEDIA_BUCKET || "media";
 const load = () => lsGet(DEMO_KEY, { homes: [], sections: [], stays: [] });
 const save = db => lsSet(DEMO_KEY, db);
 const demo = {

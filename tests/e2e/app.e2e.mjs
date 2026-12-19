@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const server = http.createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname); if (p.endsWith("/")) p += "index.html";
-  if (p === "/config.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end('export const SUPABASE_URL="";export const SUPABASE_ANON_KEY="";export const GOOGLE_SIGNIN=false;export const PRIVACY_CONTACT="test@example.com";'); }
+  if (p === "/config.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end('export const SUPABASE_URL="";export const SUPABASE_ANON_KEY="";export const DB_SCHEMA="rentmyhome";export const MEDIA_BUCKET="rentmyhome-media";export const GOOGLE_SIGNIN=false;export const PRIVACY_CONTACT="test@example.com";'); }
   try { const b = await readFile(join(root, p)); res.writeHead(200, { "content-type": types[extname(p)] || "application/octet-stream" }); res.end(b); }
   catch { res.writeHead(404); res.end(); }
 }).listen(0);

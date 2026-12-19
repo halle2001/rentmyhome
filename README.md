@@ -2,7 +2,7 @@
 
 A phone-first web app (PWA) for renting out your home, or several. The hosts write one guide per home (keys and entrance, internet and Wi-Fi, how to use the TV, ventilation and heating, kitchen, laundry, rubbish, house rules, check-out, emergency contacts, local tips; each with text, photos and short videos) and sends each guest a personal link. The guest opens it on their phone, without an account, and can put it on the home screen; it works without a connection once opened.
 
-Same set-up as Embla Golf Games: plain JavaScript, no build step, published on Cloudflare Pages, data in Supabase.
+Same set-up as Embla Golf Games: plain JavaScript, no build step, published on Cloudflare Pages, data in Supabase. It shares Embla Golf's Supabase project, in its own schema `rentmyhome` and bucket `rentmyhome-media`, so it can be moved to an own project later ([how](docs/supabase-setup.md)).
 
 ## How it works
 
@@ -12,7 +12,7 @@ Same set-up as Embla Golf Games: plain JavaScript, no build step, published on C
 
 **Guests** log in with their guest code, which gives them a temporary login (Supabase anonymous sign-in) for that stay. It works from booking until the day after departure; after that the code no longer opens anything. They see check-in and check-out, the address (opens in Maps), the welcome text, all sections and a Call/Text button for the host. **Secret rows** (door codes, passwords) are only shown from the day before arrival (adjustable: 0–7 days) until the day of departure. This is enforced in the database (`guest_guide()` in `supabase/schema.sql`), not only in the app. Guests can never read the tables; they only get the one guide for their code.
 
-**Demo mode:** with `config.js` left empty the app runs without Supabase. Homes are saved on the device and guest links open only there. Good for trying it out.
+**Demo mode:** with `SUPABASE_URL` in `config.js` left empty the app runs without Supabase. Homes are saved on the device and guest links open only there. Good for trying it out.
 
 ## Setup
 1. GitHub: this repository.
