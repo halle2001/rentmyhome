@@ -18,9 +18,14 @@ new MutationObserver(() => { header(); renderInstall(); }).observe($("app"), { c
 
 /* ---------- sign-in ---------- */
 let started = false;
-initAuth(evt => {
+initAuth((evt, session) => {
   // a sign-in link brings the session in the address; tidy it away
   if (/access_token|error_description/.test(location.hash)) history.replaceState(null, "", location.pathname + "#/");
+  // a guest's temporary login is made while the guide loads; it needs no new screen
+  if (started && session?.user?.is_anonymous) return;
+  // someone who opened a co-host invite and then signed in goes back to the invite
+  const join = lsGet("rmh-join", null);
+  if (join && signedIn() && state.route[0] !== "join") { location.hash = "#/join/" + join; started = true; return; }
   if (!started || evt === "SIGNED_IN" || evt === "SIGNED_OUT") route();
   started = true;
 });

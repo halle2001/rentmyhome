@@ -79,3 +79,15 @@ test("starter guide", () => {
   assert.deepEqual(TEMPLATES.sv.map(x => x.kind), TEMPLATES.en.map(x => x.kind));
   starterSections("sv")[0].items.push({}); assert.equal(starterSections("sv")[0].items.length, 1, "templates are copied");
 });
+
+test("guest access ends the day after departure; media passes through", async () => {
+  const { accessUntil } = await import("../src/guide.js");
+  const home = { name: "Stugan", unlock_days: 1 };
+  const stay = { guest_name: "A", arrive: "2026-12-20", depart: "2026-12-27" };
+  const sections = [{ id: "m", kind: "tv", title: "TV", body: "", items: [], media: [{ path: "h/s/1.jpg", type: "image", extra: 1 }], position: 0 }];
+  assert.equal(accessUntil(stay), "2026-12-28");
+  assert.deepEqual(buildGuide(home, sections, stay, "2026-12-29"), { expired: true, home: { name: "Stugan" } });
+  const g = buildGuide(home, sections, stay, "2026-12-28");
+  assert.equal(g.access_until, "2026-12-28");
+  assert.deepEqual(g.sections[0].media, [{ path: "h/s/1.jpg", type: "image" }], "a section with only a photo is shown");
+});

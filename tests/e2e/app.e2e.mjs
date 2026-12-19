@@ -44,15 +44,15 @@ assert.match(await page.textContent("h1"), /<img/); step("new home gets the 12-p
 assert.equal(await page.locator(".sec-row .pill-off").count(), 9, "only rules, check-out and emergency (112) have content from the start");
 await shot("02-guide");
 
-await openSection("Wifi");
+await openSection("Internet och wifi");
 await page.locator(".itm .iV").nth(0).fill("Stugnet");
 await page.locator(".itm .iV").nth(1).fill("hemligt123");
 assert.ok(await page.locator(".itm .iS").nth(1).isChecked(), "password row is secret");
 await page.click("form[data-form=section] >> text=Spara");
 await page.waitForSelector(".sec-row");
-assert.match(await page.textContent('.sec-row:has-text("Wifi")'), /2 rader · 🔒 1/); step("Wi-Fi rows saved, password secret");
+assert.match(await page.textContent('.sec-row:has-text("Internet och wifi")'), /2 rader · 🔒 1/); step("Wi-Fi rows saved, password secret");
 
-await openSection("Nycklar och koder");
+await openSection("Nycklar och entré");
 await page.locator(".itm .iV").nth(0).fill("Bakom trappan");
 await page.locator(".itm .iV").nth(1).fill("4821");
 await page.click("text=Lägg till rad");
@@ -64,8 +64,17 @@ assert.match(await page.textContent('.sec-row:has-text("Nycklar")'), /3 rader ·
 
 await openSection("TV och streaming");
 await page.fill("#sBody", "1. Slå på TV:n med den svarta fjärrkontrollen\n2. Välj **HDMI 1**\n\nNetflix: https://netflix.com");
+await page.setInputFiles("#mediaIn", join(root, "icons", "icon-512.png"));
+await page.waitForSelector("#mediaEd .thumb img");
+await page.setInputFiles("#mediaIn", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+await page.waitForSelector("text=Bara foton och video");
+await page.waitForTimeout(3000); await shot("02b-section-editor");
 await page.click("form[data-form=section] >> text=Spara");
 await page.waitForSelector(".sec-row");
+assert.match(await page.textContent('.sec-row:has-text("TV och streaming")'), /📷 1/); step("photo added to the TV section (other files refused)");
+await openSection("TV och streaming");
+await page.waitForSelector("#mediaEd .thumb img[src^=blob]");
+await page.click(".back"); await page.waitForSelector(".sec-row");
 await page.click('.sec-row:has-text("TV och streaming") >> [aria-label="Flytta upp"]');
 await page.click('.sec-row:has-text("TV och streaming") >> [aria-label="Flytta upp"]');
 await page.waitForTimeout(100);
@@ -87,26 +96,35 @@ await page.fill("#hPhone", "070-123 45 67");
 await page.fill("#hWelcome", "Välkommen till stugan!");
 await page.click("form[data-form=details] >> text=Spara");
 await page.waitForSelector("text=Sparat"); step("details saved");
+await page.waitForSelector("#hostList .host-row");
+assert.match(await page.textContent("#hostList"), /Ägare/);
+await shot("03b-details-hosts");
+await page.click("text=Bjud in medvärd");
+await page.waitForSelector("text=kräver Supabase"); step("hosts listed; co-host invites need Supabase");
 
 await page.click(".tabs >> text=Gäster");
 const addStay = async (name, a, d) => {
   await page.click("text=Lägg till gästvistelse");
   await page.fill("#gName", name); await page.fill("#gArrive", a); await page.fill("#gDepart", d);
   await page.click("form[data-form=stay] >> text=Spara");
-  await page.waitForSelector(`.stay:has-text("${name}")`);
+  await page.waitForSelector(`.stay:has-text("${name}")`, { state: "attached" });
 };
 await addStay("Anna", iso(5), iso(8));
 await addStay("Erik", iso(-1), iso(2));
+await addStay("Olle", iso(-6), iso(-2));
 await page.click("text=Lägg till gästvistelse");
 await page.fill("#gName", "Fel"); await page.fill("#gArrive", iso(3)); await page.fill("#gDepart", iso(1));
 await page.click("form[data-form=stay] >> text=Spara");
 await page.waitForSelector("text=Avresan måste");
 await page.click(".back"); await page.waitForSelector(".stay");
-assert.equal(await page.locator(".stay").count(), 2);
+assert.equal(await page.locator("#app > .list > .stay").count(), 2);
+assert.match(await page.textContent(".past summary"), /Tidigare vistelser \(1\)/);
 assert.match(await page.textContent('.stay:has-text("Erik")'), /Bor här nu/);
 assert.match(await page.textContent('.stay:has-text("Anna")'), /Kommande · 3 nätter|Kommande/);
 const code = s => page.textContent(`.stay:has-text("${s}") .code`);
 const annaCode = (await code("Anna")).replace("-", ""), erikCode = (await code("Erik")).replace("-", "");
+await page.click(".past summary");
+const olleCode = (await code("Olle")).replace("-", "");
 assert.match(annaCode, /^[A-HJKMNP-Z2-9]{10}$/); assert.notEqual(annaCode, erikCode); step("stays get guest codes; bad dates refused");
 await shot("03-stays");
 
@@ -131,7 +149,10 @@ await page.goto(base + "#/g/" + erikCode.toLowerCase());
 await page.waitForSelector(".hero:has-text('Erik')");
 assert.match(await app(), /hemligt123/);
 assert.match(await app(), /4821/);
-assert.ok(await page.locator('details.sec:has-text("Wifi")').evaluate(d => d.open), "Wi-Fi open from the start");
+assert.ok(await page.locator('details.sec:has-text("Internet och wifi")').evaluate(d => d.open), "Wi-Fi open from the start");
+await page.click('details.sec:has-text("TV och streaming") summary');
+await page.waitForSelector('details.sec:has-text("TV och streaming") .media img[src^=blob]');
+assert.match(await page.textContent(".hero ~ p, #app"), /åtkomst till/); step("guest sees the TV photo and how long access lasts");
 await page.click('.kv:has-text("hemligt123") >> button.copy');
 assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "hemligt123");
 assert.equal(await page.locator(".prose ol li").count() >= 2, true);
@@ -140,6 +161,9 @@ await page.click('.chips button:has-text("Bastu")');
 assert.ok(await page.locator('details.sec:has-text("Bastu")').evaluate(d => d.open)); step("contents chips open the section");
 await shot("05-guest-open");
 assert.ok(await page.evaluate(c => !!localStorage.getItem("rmh-g-" + c), erikCode)); step("guide saved on the phone for offline use");
+
+await page.goto(base + "#/g/" + olleCode);
+await page.waitForSelector("text=gästinloggningen har upphört"); step("guest login ends after the stay");
 
 await page.goto(base + "#/g/ABCDE");
 await page.waitForSelector("text=Det är ingen gästkod");
@@ -161,7 +185,7 @@ await page.click("text=Delete stay");
 await page.waitForSelector("text=Tap again to delete");
 await page.click("text=Tap again to delete");
 await page.waitForSelector(".stay");
-assert.equal(await page.locator(".stay").count(), 1);
+assert.equal(await page.locator("#app > .list > .stay").count(), 1);
 await page.goto(base + "#/g/" + annaCode);
 await page.waitForSelector("text=No guide was found"); step("deleted stay's link stops working");
 

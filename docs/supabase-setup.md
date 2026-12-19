@@ -6,8 +6,8 @@ Without this the app runs in demo mode (everything on one device). These steps t
 1. Sign in at [supabase.com](https://supabase.com) (free plan; the free plan allows two active projects).
 2. **New project** → name `rent-my-home`, a strong database password (save it), region **North EU (Stockholm)** or **Central EU (Frankfurt)**.
 
-## 2. Create the tables
-SQL Editor → **New query** → paste all of `supabase/schema.sql` → **Run**. It can be run again safely after changes.
+## 2. Create the tables and the file storage
+SQL Editor → **New query** → paste all of `supabase/schema.sql` → **Run**. It can be run again safely after changes. It also creates the private Storage bucket `media` (photos and videos, max 50 MB a file) and its access rules.
 
 ## 3. Sign-in settings
 Authentication → **URL Configuration**
@@ -25,6 +25,8 @@ Subject: `Din kod till Rent My Home / Your Rent My Home code`
 <a href="{{ .ConfirmationURL }}">Logga in / Sign in</a></p>
 ```
 
+Authentication → **Sign In / Providers** → turn on **Allow anonymous sign-ins**. Guests get a temporary login this way when they open their guide; it is what lets them see the photos and videos, and it stops working the day after departure. Supabase recommends turning on a CAPTCHA (Authentication → Attack Protection) when anonymous sign-ins are on. Anonymous logins pile up over time; they can be cleaned out now and then with `delete from auth.users where is_anonymous and created_at < now() - interval '60 days';` in the SQL Editor.
+
 Google sign-in (optional): Authentication → **Providers** → Google, with a Google Cloud OAuth client (same steps as for Embla Golf). Then set `GOOGLE_SIGNIN = true` in `config.js`.
 
 ## 4. Connect the app
@@ -36,7 +38,10 @@ Set `PRIVACY_CONTACT` in `config.js` to the address people can write to about th
 Supabase's built-in email sender only allows a few emails per hour. Connect your own sender under Authentication → **SMTP Settings**, e.g. [Resend](https://resend.com).
 
 ## What the rules do (tested in `tests/db/`)
-- A host only sees and changes their own homes, sections and stays.
+- A home has one or more hosts. The one who created it is the owner; others join through an invite link (valid 7 days, used once). All hosts can edit the guide and stays; only the owner can delete the home or remove other hosts; a host can leave.
+- A host only sees and changes the homes they host.
+- Photos and videos: hosts of the home can add and delete them; a guest login can view them only after opening a guide for that home, and only until the day after departure.
 - Guests (not signed in) cannot read any table. `guest_guide(code)` returns the guide for that one stay; secret rows have no value outside the unlock window, empty sections and rows are left out.
 - Guest codes are made by the database (10 characters, about 8·10¹⁴ possibilities) and cannot be set or changed by the app.
-- Delete account removes the login and every home, section and stay.
+- Guest codes stop working the day after the day of departure.
+- Delete account removes the login. Owned homes pass to another host if there is one, otherwise they are deleted with their sections, stays and files.

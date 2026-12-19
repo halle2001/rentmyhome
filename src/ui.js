@@ -1,10 +1,11 @@
 // Screens. Each view is an HTML string rendered into #app; buttons carry data-act, forms data-form.
 // Routes (in the address after #):  /  /signin  /new  /account  /privacy  /g/CODE (guest)
-//   /h/ID[/guide|/stays|/details]  /h/ID/s/SECTION|new  /h/ID/stay/STAY|new  /h/ID/preview
-import { $, esc, lsGet, lsSet, toast, copyText } from "./util.js";
+//   /join/TOKEN (co-host invite)  /h/ID[/guide|/stays|/details]  /h/ID/s/SECTION|new  /h/ID/stay/STAY|new  /h/ID/preview
+import { $, esc, lsGet, lsSet, toast, copyText, uuid } from "./util.js";
 import { t, lang, fmtDate, fmtRange } from "./i18n.js";
-import { api, cloudEnabled, signedIn, userEmail, sendCode, verifyCode, signInWithGoogle, signOut, deleteAccount } from "./api.js";
+import { api, cloudEnabled, signedIn, userEmail, myId, guestLogin, sendCode, verifyCode, signInWithGoogle, signOut, deleteAccount } from "./api.js";
 import { buildGuide, formatBody, formatCode, normalizeCode, nights, stayStatus, todayIn, hasContent } from "./guide.js";
+import { prepare, mediaHtml, hydrate, MAX_PER_SECTION } from "./media.js";
 import { icon, KINDS, starterSections, hintFor } from "./templates.js";
 import { GOOGLE_SIGNIN, PRIVACY_CONTACT } from "../config.js";
 
@@ -12,7 +13,7 @@ export const state = { route: [], data: null, guide: null, signin: { email: "", 
 const app = () => $("app");
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Stockholm"; } catch (e) { return "Europe/Stockholm"; } };
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
-const fail = e => { console.error(e); toast(navigator.onLine === false ? t("offlineErr") : t("saveErr")); };
+const fail = e => { console.error(e); toast(e?.demo ? t("needsCloud") : navigator.onLine === false ? t("offlineErr") : t("saveErr")); };
 
 /* ---------- routing ---------- */
 export async function route() {
@@ -22,6 +23,7 @@ export async function route() {
   document.body.dataset.view = a || "start";
   if (a === "g") return showGuest(id);
   if (a === "privacy") return paint(viewPrivacy());
+  if (a === "join" && id) return showJoin(id);
   if (a === "signin") return paint(cloudEnabled() && !signedIn() ? viewSignIn() : (go("#/"), ""));
   if (!signedIn()) return paint(viewLanding());
   if (a === "account") return paint(viewAccount());
@@ -31,10 +33,12 @@ export async function route() {
     try { state.data = await api.getHome(id); } catch (e) { fail(e); return paint(viewError()); }
     if (!state.data) return paint(viewError(t("notFound")));
     const sub = parts[2];
-    if (sub === "s") return paint(viewSection(parts[3]));
+    if (sub === "s") { paint(viewSection(parts[3])); return hydrate(api.mediaUrls, $("mediaEd") || document); }
     if (sub === "stay") return paint(viewStay(parts[3]));
-    if (sub === "preview") return paint(viewPreview());
-    return paint(viewHome(sub || "guide"));
+    if (sub === "preview") { paint(viewPreview()); return hydrate(api.mediaUrls); }
+    paint(viewHome(sub || "guide"));
+    if ((sub || "guide") === "details") loadHosts();
+    return;
   }
   paint(`<p class="status">${t("loading")}</p>`);
   let homes = [];
@@ -127,7 +131,8 @@ function viewHome(tab) {
   if (tab === "guide") body = `<p class="muted small">${t("guideHelp")}</p>
     <div class="list">${sections.map((s, i) => {
       const filled = (s.items || []).filter(x => String(x.value || "").trim()).length, secret = (s.items || []).filter(x => x.secret && String(x.value || "").trim()).length;
-      const info = !hasContent(s) ? `<span class="pill pill-off">${t("emptyHidden")}</span>` : `<span class="muted">${filled ? t("rows", filled) : ""}${secret ? ` · 🔒 ${secret}` : ""}</span>`;
+      const media = (s.media || []).length;
+      const info = !hasContent(s) ? `<span class="pill pill-off">${t("emptyHidden")}</span>` : `<span class="muted">${[filled ? t("rows", filled) + (secret ? ` · 🔒 ${secret}` : "") : "", media ? `📷 ${media}` : ""].filter(Boolean).join(" · ")}</span>`;
       return `<div class="sec-row">
         <a class="sec-main" href="#/h/${id}/s/${s.id}">${icon(s.kind)}<span><b>${esc(s.title)}</b>${info}</span></a>
         <span class="updown"><button data-act="move" data-id="${s.id}" data-d="-1" ${i ? "" : "disabled"} aria-label="${esc(t("moveUp"))}">↑</button><button data-act="move" data-id="${s.id}" data-d="1" ${i < sections.length - 1 ? "" : "disabled"} aria-label="${esc(t("moveDown"))}">↓</button></span>
@@ -161,7 +166,10 @@ function viewHome(tab) {
       ${field("hTz", t("timezone"), home.timezone || tz(), 'maxlength="60"')}
       <button class="btn btn-main">${t("save")}</button>
     </form>
-    <button class="btn btn-danger" data-act="delhome">${t("deleteHome")}</button>`;
+    <section class="panel"><h3>${t("hosts")}</h3><p class="muted small">${t("hostsHelp")}</p>
+      <div class="list" id="hostList"><p class="muted">${t("loading")}</p></div>
+      <button class="btn btn-plain" data-act="invite">${t("inviteHost")}</button></section>
+    ${home.owner_id === myId() ? `<button class="btn btn-danger" data-act="delhome">${t("deleteHome")}</button>` : `<button class="btn btn-danger" data-act="leave">${t("leaveHome")}</button>`}`;
   return `${back("#/", t("yourHomes"))}
     <div class="intro"><h1>${esc(home.name)}</h1>${home.address ? `<p>${esc(home.address)}</p>` : ""}</div>
     <nav class="tabs">${tabs}</nav>${body}`;
@@ -172,6 +180,7 @@ function viewSection(sid) {
   const s = sid === "new" ? { kind: "custom", title: "", body: "", items: [] } : sections.find(x => x.id === sid);
   if (!s) return viewError(t("notFound"));
   state.items = (s.items || []).map(x => ({ ...x }));
+  state.media = (s.media || []).map(x => ({ ...x })); state.removed = [];
   return `${back(`#/h/${home.id}/guide`, home.name)}
     <form class="panel" data-form="section" data-id="${sid}">
       <div class="kind-pick" role="radiogroup" aria-label="${esc(t("icon"))}">${KINDS.map(k => `<label class="${k === s.kind ? "on" : ""}" title="${k}"><input type="radio" name="kind" value="${k}"${k === s.kind ? " checked" : ""}>${icon(k)}</label>`).join("")}</div>
@@ -181,9 +190,20 @@ function viewSection(sid) {
       <h3>${t("rowsTitle")}</h3><p class="muted small">${t("rowsHelp")}</p>
       <div id="items">${itemsHtml()}</div>
       <button type="button" class="btn btn-plain btn-s" data-act="additem">${t("addRow")}</button>
-      <button class="btn btn-main">${t("save")}</button>
+      <h3>${t("mediaTitle")}</h3><p class="muted small">${t("mediaHelp")}</p>
+      <div id="mediaEd" class="media-ed">${mediaEdHtml()}</div>
+      <input type="file" id="mediaIn" accept="image/*,video/*" multiple hidden>
+      <button type="button" class="btn btn-plain btn-s" data-act="addmedia">${t("addMedia")}</button>
+      <button class="btn btn-main" id="secSave">${t("save")}</button>
     </form>
     ${sid !== "new" ? `<button class="btn btn-danger" data-act="delsec" data-id="${sid}">${t("deleteSection")}</button>` : ""}`;
+}
+function mediaEdHtml() {
+  return state.media.map((m, i) => `<div class="thumb">${m.file
+    ? (m.type === "video" ? `<video src="${m.local}" muted playsinline></video>` : `<img src="${m.local}" alt="">`)
+    : (m.type === "video" ? `<video data-path="${esc(m.path)}" muted playsinline preload="metadata"></video>` : `<img data-path="${esc(m.path)}" alt="">`)}
+    ${m.type === "video" ? `<span class="badge">▶</span>` : ""}
+    <button type="button" class="x" data-act="delmedia" data-i="${i}" aria-label="${esc(t("removeMedia"))}">✕</button></div>`).join("");
 }
 function itemsHtml() {
   return state.items.map((x, i) => `<div class="itm" data-i="${i}">
@@ -220,21 +240,53 @@ function viewPreview() {
 async function showGuest(raw) {
   const code = normalizeCode(raw);
   if (!code) return paint(`${back("#/", t("back"))}<section class="panel"><p>${t("badCode")}</p></section>${codeBox()}`);
-  const key = "rmh-g-" + code, cached = lsGet(key, null);
+  const key = "rmh-g-" + code;
+  let cached = lsGet(key, null);
+  if (cached?.guide?.access_until && todayIn("UTC") > cached.guide.access_until) { lsSet(key, null); cached = null; }
   if (cached) paint(guideHtml(cached.guide, { code, savedAt: cached.at, stale: true }));
   else paint(`<p class="status">${t("loading")}</p>`);
   let g;
+  await guestLogin();
   try { g = await api.guestGuide(code); }
   catch (e) { if (!cached) paint(`${back("#/", t("back"))}<section class="panel"><p>${t(navigator.onLine === false ? "offlineErr" : "loadErr")}</p><button class="btn btn-plain" data-act="retry">${t("retry")}</button></section>`); return; }
   if (!g) {
     lsSet(key, null); lsSet("rmh-guest-codes", savedCodes().filter(s => s.code !== code));
     return paint(`${back("#/", t("back"))}<section class="panel"><p>${t("codeNotFound")}</p></section>${codeBox()}`);
   }
+  if (g.expired) {
+    lsSet(key, null); lsSet("rmh-guest-codes", savedCodes().filter(s => s.code !== code));
+    return paint(`${back("#/", t("back"))}<section class="panel"><h3>${esc(g.home.name)}</h3><p>${t("accessEnded")}</p></section>`);
+  }
   lsSet(key, { guide: g, at: Date.now() });
   lsSet("rmh-guest-codes", [{ code, name: g.home.name, arrive: g.stay.arrive, depart: g.stay.depart }, ...savedCodes().filter(s => s.code !== code)].slice(0, 5));
   const y = window.scrollY;
   paint(guideHtml(g, { code }));
   if (cached) window.scrollTo(0, y);
+  hydrate(api.mediaUrls);
+}
+
+/* ---------- co-hosts ---------- */
+async function loadHosts() {
+  const box = $("hostList"), home = state.data.home; if (!box) return;
+  let hosts = [];
+  try { hosts = await api.listHosts(home.id); } catch (e) { box.innerHTML = `<p class="muted">${t("loadErr")}</p>`; return; }
+  if (!$("hostList")) return;
+  const iOwn = home.owner_id === myId();
+  box.innerHTML = hosts.map(h => `<div class="host-row"><span><b>${esc(h.email || t("thisDevice"))}</b>${h.is_me ? ` <span class="muted">(${t("you")})</span>` : ""}</span>
+    <span class="pill ${h.role === "owner" ? "pill-current" : "pill-upcoming"}">${t(h.role === "owner" ? "roleOwner" : "roleHost")}</span>
+    ${iOwn && !h.is_me ? `<button class="link small" data-act="removehost" data-id="${esc(h.user_id)}">${t("remove")}</button>` : ""}</div>`).join("");
+}
+async function showJoin(raw) {
+  const token = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  paint(`<p class="status">${t("loading")}</p>`);
+  let name = null;
+  try { name = await api.peekInvite(token); } catch (e) { }
+  if (!name) { lsSet("rmh-join", null); return paint(`${back("#/", t("back"))}<section class="panel"><p>${t(cloudEnabled() ? "inviteGone" : "needsCloud")}</p></section>`); }
+  if (!signedIn()) {
+    lsSet("rmh-join", token);
+    return paint(`<div class="intro"><h1>${esc(name)}</h1><p>${t("invitedSignIn")}</p></div><a class="btn btn-main" href="#/signin">${t("signIn")}</a>`);
+  }
+  paint(`<div class="intro"><h1>${esc(name)}</h1><p>${t("invitedAccept")}</p></div><button class="btn btn-main" data-act="accept" data-id="${token}">${t("acceptInvite")}</button>`);
 }
 
 const mapUrl = a => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
@@ -270,11 +322,11 @@ export function guideHtml(g, opts = {}) {
     ${sections.length ? `<nav class="chips" aria-label="${esc(t("contents"))}">${sections.map(s => `<button data-act="jump" data-id="${esc(s.id)}">${icon(s.kind)}${esc(s.title)}</button>`).join("")}</nav>` : `<p class="muted">${t("emptyGuide")}</p>`}
     <div class="secs">${sections.map(s => `<details class="sec" id="sec-${esc(s.id)}"${["entry", "wifi"].includes(s.kind) ? " open" : ""}>
       <summary>${icon(s.kind)}<span>${esc(s.title)}</span></summary>
-      <div class="sec-body">${s.items.length ? `<div class="kvs">${s.items.map(x => item(x, s.kind)).join("")}</div>` : ""}<div class="prose">${formatBody(s.body)}</div></div>
+      <div class="sec-body">${s.items.length ? `<div class="kvs">${s.items.map(x => item(x, s.kind)).join("")}</div>` : ""}<div class="prose">${formatBody(s.body)}</div>${mediaHtml(s.media)}</div>
     </details>`).join("")}</div>
     ${home.host_name || home.host_phone ? `<section class="panel host"><h3>${t("yourHost")}</h3>${home.host_name ? `<p><b>${esc(home.host_name)}</b></p>` : ""}
       ${home.host_phone ? `<div class="row"><a class="btn btn-main" href="${telHref(home.host_phone)}">${t("call")}</a><a class="btn btn-plain" href="sms:${esc(home.host_phone.replace(/[^\d+]/g, ""))}">${t("sms")}</a></div>` : ""}</section>` : ""}
-    ${opts.code ? `<div id="installBox"></div><p class="muted small center">${t("guestCode")}: ${formatCode(opts.code)} · <a class="link" href="#/">${t("otherCode")}</a></p>` : ""}`;
+    ${opts.code ? `<div id="installBox"></div><p class="muted small center">${t("guestCode")}: ${formatCode(opts.code)}${g.access_until ? ` · ${t("accessUntil", esc(fmtDate(g.access_until)))}` : ""}<br><a class="link" href="#/">${t("otherCode")}</a></p>` : ""}`;
 }
 
 /* ---------- actions ---------- */
@@ -318,13 +370,33 @@ export function bind() {
       paint(viewHome("guide")); window.scrollTo(0, 0);
       await api.setPositions(changed.map(({ s, n }) => ({ id: s.id, position: n })));
     });
+    if (act === "addmedia") $("mediaIn").click();
+    if (act === "delmedia") { const [m] = state.media.splice(+b.dataset.i, 1); if (m.path) state.removed.push(m.path); $("mediaEd").innerHTML = mediaEdHtml(); hydrate(api.mediaUrls, $("mediaEd")); }
+    if (act === "invite") guarded(async () => {
+      const token = await api.createInvite(d.home.id), url = `${location.origin}${location.pathname}#/join/${token}`;
+      const text = t("inviteText", d.home.name);
+      if (navigator.share) { try { await navigator.share({ title: d.home.name, text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+      toast(await copyText(`${text}\n${url}`) ? t("inviteCopied") : url);
+    });
+    if (act === "removehost" && armed(b)) guarded(async () => { await api.removeHost(d.home.id, id); loadHosts(); });
+    if (act === "leave" && armed(b)) guarded(async () => { await api.removeHost(d.home.id, myId()); toast(t("left")); go("#/"); });
+    if (act === "accept") guarded(async () => { const hid = await api.acceptInvite(id); lsSet("rmh-join", null); toast(t("joined")); go(`#/h/${hid}/guide`); });
     if (act === "additem") { state.items = readItems(); state.items.push({ label: "", value: "", secret: false }); $("items").innerHTML = itemsHtml(); $("items").lastElementChild?.querySelector(".iL").focus(); }
     if (act === "delitem") { state.items = readItems(); state.items.splice(+b.dataset.i, 1); $("items").innerHTML = itemsHtml(); }
-    if (act === "delsec" && armed(b)) guarded(async () => { await api.deleteSection(id); toast(t("deleted")); go(`#/h/${d.home.id}/guide`); });
+    if (act === "delsec" && armed(b)) guarded(async () => { await api.removeMedia((d.sections.find(s => s.id === id)?.media || []).map(m => m.path)).catch(() => { }); await api.deleteSection(id); toast(t("deleted")); go(`#/h/${d.home.id}/guide`); });
     if (act === "delstay" && armed(b)) guarded(async () => { await api.deleteStay(id); toast(t("deleted")); go(`#/h/${d.home.id}/stays`); });
     if (act === "delhome" && armed(b)) guarded(async () => { await api.deleteHome(d.home.id); toast(t("deleted")); go("#/"); });
   });
-  document.addEventListener("change", e => {
+  document.addEventListener("change", async e => {
+    if (e.target.id === "mediaIn") {
+      const files = [...e.target.files]; e.target.value = "";
+      for (const f of files) {
+        if (state.media.length >= MAX_PER_SECTION) { toast(t("mediaMax", MAX_PER_SECTION)); break; }
+        try { const p = await prepare(f); state.media.push({ ...p, file: true, local: URL.createObjectURL(p.blob) }); }
+        catch (err) { toast(err.tooBig ? t("mediaTooBig") : t("mediaBadType")); }
+      }
+      $("mediaEd").innerHTML = mediaEdHtml(); hydrate(api.mediaUrls, $("mediaEd"));
+    }
     if (e.target.name === "kind") document.querySelectorAll(".kind-pick label").forEach(l => l.classList.toggle("on", l.querySelector("input").checked));
   });
   document.addEventListener("submit", e => {
@@ -345,13 +417,27 @@ export function bind() {
     if (form === "details") guarded(async () => {
       const patch = { name: v("hName"), address: v("hAddr") || null, welcome: v("hWelcome") || null, checkin_time: v("hIn") || null, checkout_time: v("hOut") || null,
         host_name: v("hHost") || null, host_phone: v("hPhone") || null, unlock_days: +v("hUnlock"), timezone: v("hTz") || tz() };
-      await api.updateHome(d.home.id, patch); Object.assign(d.home, patch); toast(t("saved")); paint(viewHome("details"));
+      await api.updateHome(d.home.id, patch); Object.assign(d.home, patch); toast(t("saved")); paint(viewHome("details")); loadHosts();
     });
     if (form === "section") guarded(async () => {
       const sid = f.dataset.id, old = d.sections.find(s => s.id === sid);
+      const kept = state.media.filter(m => !m.file).map(({ path, type }) => ({ path, type }));
       const s = { id: old?.id, kind: f.querySelector("[name=kind]:checked")?.value || "custom", title: v("sTitle"), body: $("sBody").value.trim(),
-        items: readItems().filter(x => x.label || x.value), position: old ? old.position : Math.max(-1, ...d.sections.map(x => x.position)) + 1 };
-      await api.saveSection(d.home.id, s); toast(t("saved")); go(`#/h/${d.home.id}/guide`);
+        items: readItems().filter(x => x.label || x.value), media: kept, position: old ? old.position : Math.max(-1, ...d.sections.map(x => x.position)) + 1 };
+      const pending = state.media.filter(m => m.file);
+      const row = await api.saveSection(d.home.id, s);
+      if (pending.length) {
+        const btn = $("secSave");
+        for (let i = 0; i < pending.length; i++) {
+          if (btn) btn.textContent = t("uploading", i + 1, pending.length);
+          const m = pending[i], path = `${d.home.id}/${row.id}/${uuid()}.${m.ext}`;
+          await api.uploadMedia(path, m.blob, m.mime);
+          kept.push({ path, type: m.type });
+          await api.saveSection(d.home.id, { ...s, id: row.id, media: kept });
+        }
+      }
+      if (state.removed.length) await api.removeMedia(state.removed).catch(() => { });
+      toast(t("saved")); go(`#/h/${d.home.id}/guide`);
     });
     if (form === "stay") guarded(async () => {
       const arrive = v("gArrive"), depart = v("gDepart");

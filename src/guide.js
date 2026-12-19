@@ -40,6 +40,9 @@ export const unlockFrom = (stay, unlockDays = 1) => addDays(stay.arrive, -Math.m
 /** Secret rows show from `unlockDays` before arrival to the day of departure. Same rule as guest_guide() in supabase/schema.sql. */
 export const isUnlocked = (stay, today, unlockDays = 1) => today >= unlockFrom(stay, unlockDays) && today <= stay.depart;
 
+/** The last day a guest's code opens the guide: the day after departure. Same as guest_access_until() in schema.sql. */
+export const accessUntil = stay => addDays(stay.depart, 1);
+
 /** upcoming | current | past, for sorting and labels in the host's list. */
 export function stayStatus(stay, today) {
   if (today < stay.arrive) return "upcoming";
@@ -49,16 +52,17 @@ export function stayStatus(stay, today) {
 
 /* ---------- the guide ---------- */
 /** True when a section has anything to show a guest (text or a row with a value). */
-export const hasContent = s => !!(String(s.body || "").trim() || (s.items || []).some(i => String(i.value || "").trim()));
+export const hasContent = s => !!(String(s.body || "").trim() || (s.media || []).length || (s.items || []).some(i => String(i.value || "").trim()));
 
 /**
  * The guide as a guest sees it. Empty sections and rows are left out; secret rows are locked (value removed)
  * unless the stay is unlocked. `stay` null means the host's own preview: everything shown.
  */
 export function buildGuide(home, sections, stay, today) {
+  if (stay && today > accessUntil(stay)) return { expired: true, home: { name: home.name } };
   const unlocked = stay ? isUnlocked(stay, today, home.unlock_days ?? 1) : true;
   const secs = [...sections].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).filter(hasContent).map(s => ({
-    id: s.id, kind: s.kind, title: s.title, body: s.body || "",
+    id: s.id, kind: s.kind, title: s.title, body: s.body || "", media: (s.media || []).map(m => ({ path: m.path, type: m.type })),
     items: (s.items || []).filter(i => String(i.value || "").trim()).map(i =>
       i.secret && !unlocked ? { label: i.label, secret: true, locked: true } : { label: i.label, value: i.value, secret: !!i.secret })
   }));
@@ -67,7 +71,7 @@ export function buildGuide(home, sections, stay, today) {
   return {
     home: pick(home),
     stay: stay ? { guest_name: stay.guest_name, arrive: stay.arrive, depart: stay.depart, message: stay.message || "" } : null,
-    unlocked, unlock_from: stay ? unlockFrom(stay, home.unlock_days ?? 1) : null,
+    unlocked, unlock_from: stay ? unlockFrom(stay, home.unlock_days ?? 1) : null, access_until: stay ? accessUntil(stay) : null,
     sections: secs
   };
 }
