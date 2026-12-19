@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rent My Home</title>
+<meta name="description" content="A guide to your home for your guests: keys, Wi-Fi, TV, house rules and check-out, on their phone.">
+<meta name="theme-color" content="#B5532F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rent My Home">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:16px system-ui,sans-serif}[hidden]{display:none!important}</style>
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/supabase.js" defer></script>
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <a class="brand" href="#/">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 14L15 5l11 9v12H4z" fill="var(--main)"/><circle cx="15" cy="17" r="3.2" fill="var(--bg)"/><path d="M15 19.5v4" stroke="var(--bg)" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <b>Rent My Home</b>
+    </a>
+    <div class="topr">
+      <a class="icon-btn" id="homeBtn" href="#/" hidden data-i18n-aria="yourHomes"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>
+      <a class="icon-btn" id="acctBtn" href="#/account" hidden data-i18n-aria="account"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></a>
+      <div class="lang" role="group" aria-label="Language / Språk"><button id="langSv" lang="sv" aria-pressed="false">SV</button><button id="langEn" lang="en" aria-pressed="false">EN</button></div>
+    </div>
+  </header>
+  <div class="offline" id="offlineBar" hidden><i></i><span data-i18n="offlineMsg">No connection.</span></div>
+  <main id="app" class="wrap"><p class="status">…</p></main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

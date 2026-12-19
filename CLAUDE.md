@@ -1,0 +1,9 @@
+# Rent My Home
+
+Plain JavaScript PWA, no build step. Cloudflare Pages serves the repo root; Supabase is the backend (see README.md).
+
+- Interface texts go in `src/i18n.js` for both `en` and `sv`; `npm test` fails if one is missing.
+- The guest-guide rules exist twice and must stay in step: `buildGuide()` in `src/guide.js` (demo mode, preview) and `guest_guide()` in `supabase/schema.sql`.
+- `supabase/schema.sql` must stay re-runnable. Later changes to a live database go in `supabase/migrations/NNN_name.sql`.
+- When adding a file under `src/`, add it to `SHELL` in `sw.js` and bump `CACHE`.
+- Tests: `npm test`, `npm run test:db` (needs PostgreSQL), `npm run test:e2e` (needs Playwright Chromium).
