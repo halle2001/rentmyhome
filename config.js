@@ -1,6 +1,6 @@
 // Settings for the Rent My Home backend (Neon). See docs/neon-setup.md.
 // Leave NEON_DATA_API_URL empty to run in demo mode: homes are then saved only on this device and guest links only open here.
-// Only public addresses go here. The database password and storage keys are secrets set in Cloudflare Pages, never here.
+// Only public addresses go here. The database password and storage keys are secrets set in Cloudflare (the Worker), never here.
 
 // Neon → your project → Data API → the "REST API" address, e.g. https://ep-xxx.apirest.eu-central-1.aws.neon.tech/neondb/rest/v1
 export const NEON_DATA_API_URL = "https://ep-raspy-morning-bh0qwntp.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1";

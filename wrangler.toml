@@ -1,11 +1,22 @@
-# Cloudflare Pages settings kept in the repository. Secrets are set in the dashboard (docs/neon-setup.md).
+# Cloudflare Workers settings, kept in the repository. The Worker in Cloudflare must be named "rentmyhome".
+# Build: npm run build (copies the app into dist/). Deploy: npx wrangler deploy.
+# Secrets (DATABASE_URL, NEON_AUTH_COOKIE_SECRET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) are added in Cloudflare:
+# Workers & Pages → rentmyhome → Settings → Variables and Secrets (type Secret). See docs/neon-setup.md.
 name = "rentmyhome"
-pages_build_output_dir = "dist"
+main = "server/worker.js"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Public settings for the server functions. Secrets (DATABASE_URL, NEON_AUTH_COOKIE_SECRET, S3_ACCESS_KEY_ID,
-# S3_SECRET_ACCESS_KEY) are added in Cloudflare: Workers & Pages → rentmyhome → Settings → Variables and Secrets.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+# /api/* always goes to the Worker; everything else is a static file when one exists
+run_worker_first = ["/api/*"]
+
+[observability]
+enabled = true
+
+# Public settings for the server code.
 [vars]
 NEON_AUTH_URL = "https://ep-raspy-morning-bh0qwntp.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth"
 S3_ENDPOINT = "https://br-bitter-mode-bh5i1hyi.storage.c-10.eu-central-1.aws.neon.tech"

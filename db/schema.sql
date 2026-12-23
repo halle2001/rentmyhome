@@ -5,10 +5,10 @@
 -- Hosts sign in with Neon Auth. A home has one or more hosts (home_hosts; the creator is the owner, others join by
 -- invite link), guide sections (keys, Wi-Fi, TV, ... with text, rows, photos and videos) and stays (one per booking).
 -- Hosts read and write through the Data API with their login; the rules below decide what they see.
--- Each stay has a random guest code. Guests have no account: the app's server function (functions/api/guide.js)
+-- Each stay has a random guest code. Guests have no account: the app's server route /api/guide (server/worker.js)
 -- calls guest_guide(code), which returns that one guide, with secret rows (door codes, passwords) only from
 -- `unlock_days` before arrival until the day of departure, and nothing once the day after departure has passed.
--- Photos and videos are in Neon Object Storage; server functions hand out short-lived links after checking access.
+-- Photos and videos are in Neon Object Storage; the Worker hands out short-lived links after checking access.
 -- The Data API roles never read the tables of other hosts, and `anonymous` gets nothing.
 
 /* ---------- guest codes ---------- */
@@ -241,7 +241,7 @@ grant execute on function public.peek_host_invite(text) to authenticated;
 -- Same rules as buildGuide() in src/guide.js: empty sections and rows are left out, secret rows lose their value
 -- unless today (in the home's time zone) is between arrive - unlock_days and depart.
 -- From the day after departure + 1 the code no longer opens the guide: {"expired": true}.
--- Called by the server function functions/api/guide.js, which also turns media paths into short-lived links.
+-- Called by the server route /api/guide (server/core.js), which also turns media paths into short-lived links.
 create or replace function public.guest_guide(p_code text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -284,7 +284,7 @@ begin
   );
 end $$;
 revoke all on function public.guest_guide(text) from public;
--- only the server function (database owner) calls it
+-- only the Worker (database owner) calls it
 
 /* ---------- delete my data ---------- */
 -- Removes this app's data for the signed-in host (the login itself is removed with Neon Auth).

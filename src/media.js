@@ -1,6 +1,6 @@
 // Photos and short videos for guide sections: shrink photos before upload, check videos, and show them.
 import { esc } from "./util.js";
-export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;   // limit enforced by functions/api/media too
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;   // limit enforced by the Worker (/api/media) too
 export const MAX_PER_SECTION = 10;
 const MAX_SIDE = 1600;
 

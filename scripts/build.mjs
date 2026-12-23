@@ -1,4 +1,4 @@
-// Cloudflare Pages build: copies the static app into dist/ (the functions/ folder is built by Cloudflare itself).
+// Build: copies the static app into dist/, which the Worker serves as static assets (wrangler.toml [assets]).
 import { cp, rm, mkdir } from "node:fs/promises";
 const FILES = ["index.html", "styles.css", "config.js", "sw.js", "manifest.webmanifest", "_headers", "src", "vendor", "icons"];
 await rm("dist", { recursive: true, force: true });

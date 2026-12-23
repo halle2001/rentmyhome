@@ -1,7 +1,7 @@
-// Server code shared by the Cloudflare Pages Functions in functions/api/.
+// Server code behind the routes in server/worker.js (Cloudflare Worker).
 // Kept free of Cloudflare specifics so it can be tested in Node with stand-ins (tests/server.test.mjs).
 //
-// Settings (Cloudflare Pages → Settings → Variables and Secrets), see docs/neon-setup.md:
+// Settings (wrangler.toml [vars] and Cloudflare → Worker → Settings → Variables and Secrets), see docs/neon-setup.md:
 //   DATABASE_URL            Neon connection string (secret)
 //   NEON_AUTH_URL           Neon Auth URL
 //   NEON_AUTH_COOKIE_SECRET at least 32 random characters (secret)

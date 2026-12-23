@@ -1,7 +1,7 @@
 // Data for hosts (homes, guide sections, stays) and guests (the guide for one stay).
 // Two backends with the same functions: Neon when config.js has the Data API address, otherwise a demo kept on this device.
 // Neon: hosts sign in with Neon Auth (through /api/auth on this site) and use the Data API with their login;
-// guests and all photos/videos go through the server functions in functions/api/.
+// guests and all photos/videos go through the Worker's /api routes (server/).
 import { NEON_DATA_API_URL } from "../config.js";
 import { buildGuide, newGuestCode, normalizeCode, todayIn } from "./guide.js";
 import { lsGet, lsSet, uuid } from "./util.js";
@@ -116,7 +116,7 @@ const cloud = {
     try { return await call("/api/guide?code=" + encodeURIComponent(code)); }
     catch (e) { if (e.status === 404 || e.status === 400) return null; throw e; }
   },
-  /* photos and videos: through functions/api/media */
+  /* photos and videos: through the Worker (/api/media) */
   async uploadMedia(homeId, sectionId, blob, mime) {
     return call(`/api/media/upload?home=${homeId}&section=${sectionId}`, {
       method: "POST", headers: { authorization: "Bearer " + await token(), "content-type": mime }, body: blob

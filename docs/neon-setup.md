@@ -1,19 +1,19 @@
-# Backend: Neon + Cloudflare Pages
+# Backend: Neon + Cloudflare Workers
 
 Rent My Home has its own Neon project, separate from Embla Golf.
 
 | Part | Where | Notes |
 |---|---|---|
 | Database | Neon project `rentmyhome`, Frankfurt (eu-central-1), database `neondb` | tables and rules: `db/schema.sql` |
-| Host sign-in | Neon Auth (Managed Better Auth), email code | reached through `/api/auth` on the app's own address |
+| Host sign-in | Neon Auth (Managed Better Auth), email code | reached through `/api/auth` on the app's own address (the Worker) |
 | Host data | Neon Data API (schema `public`) | address in `config.js`; access decided by the rules in `db/schema.sql` |
-| Guest guide | Cloudflare function `/api/guide` | the guest code is the guest's access; it stops working the day after departure |
-| Photos and videos | Neon Object Storage, private bucket `rentmyhome-media` | uploads and short-lived links through `/api/media/*` |
+| Guest guide | Worker route `/api/guide` | the guest code is the guest's access; it stops working the day after departure |
+| Photos and videos | Neon Object Storage, private bucket `rentmyhome-media` | uploads and short-lived links through the Worker's `/api/media/*` |
 
 Public addresses are in `config.js` (Data API) and `wrangler.toml` (Auth, storage endpoint, bucket). Secrets are only in Cloudflare.
 
 ## Neon (done)
-Project, Auth, Data API (exposing `public`, Neon's default grants off), Object Storage and the bucket are set up, and `db/schema.sql` has been run. After changes to the schema, run `db/schema.sql` again in the Neon SQL Editor (it can be run again safely). Auth needs: the **Email OTP** plugin on, and **trusted domains** `https://rentmyhome.pages.dev` (and your own domain if you add one).
+Project, Auth, Data API (exposing `public`, Neon's default grants off), Object Storage and the bucket are set up, and `db/schema.sql` has been run. After changes to the schema, run `db/schema.sql` again in the Neon SQL Editor (it can be run again safely). Auth needs: the **Email OTP** plugin on, and **trusted domains**: the app's address `https://rentmyhome.<your-subdomain>.workers.dev` (and your own domain if you add one).
 
 ## Your steps
 
@@ -23,22 +23,24 @@ Neon Console → project `rentmyhome` → **Settings → Credentials** → creat
 ### 2. Database connection string (Neon)
 Neon Console → project → **Connect** → database `neondb`, role `neondb_owner`, **pooled connection** → copy the connection string (`postgresql://…`).
 
-### 3. Cloudflare Pages
-1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → repository `halle2001/rentmyhome`.
-2. Project name `rentmyhome`, production branch `main`.
-3. Build settings: Framework preset **None**, build command `npm run build`, build output directory `dist`.
-4. **Save and Deploy**. Sign-in, guest links and photos start working after step 5–6.
-5. The project → **Settings → Variables and Secrets** → add these as **Secret** (type "Secret", for Production and Preview):
+### 3. Cloudflare Worker
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Import a repository** → `halle2001/rentmyhome`.
+2. **Project name: `rentmyhome`** (must match `name` in `wrangler.toml`).
+3. Build command `npm run build`, deploy command `npx wrangler deploy`, root directory `/`. Production branch `main`.
+4. **Deploy**. The app (static files) is live at `https://rentmyhome.<your-subdomain>.workers.dev`; sign-in, guest links and photos start working after step 5.
+5. The Worker → **Settings → Variables and Secrets** → **Add**, type **Secret**, one for each:
    - `DATABASE_URL`: the connection string from step 2
    - `NEON_AUTH_COOKIE_SECRET`: 32+ random characters, e.g. from `openssl rand -base64 32` or a password manager
    - `S3_ACCESS_KEY_ID`: the token id from step 1
    - `S3_SECRET_ACCESS_KEY`: the secret from step 1
-6. **Deployments** → latest → **Retry deployment**, so the functions get the secrets.
 
-The other settings (Neon Auth URL, storage endpoint, region, bucket, Node compatibility) come from `wrangler.toml` in the repository.
+   Secrets take effect at once; later deploys keep them.
+6. Send the app's workers.dev address, so it can be added as a trusted domain in Neon Auth.
+
+The other settings (Neon Auth URL, storage endpoint, region, bucket, Node compatibility, which paths go to the server code) come from `wrangler.toml` in the repository.
 
 ### 4. Check
-Open https://rentmyhome.pages.dev → **Jag hyr ut mitt boende → Logga in** → you get a code by email → add a home. Then add a stay and open its guest link in a private window.
+Open the app's workers.dev address → **Jag hyr ut mitt boende → Logga in** → you get a code by email → add a home. Then add a stay and open its guest link in a private window.
 
 Security check on the first live test: Neon Auth also allows password sign-up (the app never uses it). Sign up a test address with a password through the Auth API, then sign in to that address with an email code in the app, and confirm the password is refused afterwards (Better Auth 1.7 removes unproven logins when the email is verified by code).
 
