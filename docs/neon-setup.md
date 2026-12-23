@@ -40,6 +40,8 @@ The other settings (Neon Auth URL, storage endpoint, region, bucket, Node compat
 ### 4. Check
 Open https://rentmyhome.pages.dev → **Jag hyr ut mitt boende → Logga in** → you get a code by email → add a home. Then add a stay and open its guest link in a private window.
 
+Security check on the first live test: Neon Auth also allows password sign-up (the app never uses it). Sign up a test address with a password through the Auth API, then sign in to that address with an email code in the app, and confirm the password is refused afterwards (Better Auth 1.7 removes unproven logins when the email is verified by code).
+
 ## Notes
 - **Email sender:** Neon Auth's built-in sender is fine to start with. For many hosts, connect your own sender in Neon Auth's email settings.
 - **Google sign-in:** not on yet. It needs the Google provider in Neon Auth and testing with the `/api/auth` pass-through; then set `GOOGLE_SIGNIN = true` in `config.js`.
