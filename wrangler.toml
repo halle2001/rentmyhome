@@ -7,6 +7,10 @@ main = "server/worker.js"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 
+# wrangler deploy runs the build itself, so a deploy works even if Cloudflare's build command field is empty
+[build]
+command = "npm run build"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
