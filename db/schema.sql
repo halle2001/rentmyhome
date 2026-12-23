@@ -267,7 +267,7 @@ begin
     'unlock_from', st.arrive - h.unlock_days,
     'access_until', public.guest_access_until(st),
     'sections', coalesce((
-      select jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'title', s.title, 'body', s.body, 'rentmyhome-media', s.media,
+      select jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'title', s.title, 'body', s.body, 'media', s.media,
         'items', coalesce((
           select jsonb_agg(case when coalesce((i->>'secret')::boolean, false) and not open
                                 then jsonb_build_object('label', i->>'label', 'secret', true, 'locked', true)

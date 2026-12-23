@@ -1,0 +1,47 @@
+# Backend: Neon + Cloudflare Pages
+
+Rent My Home has its own Neon project, separate from Embla Golf.
+
+| Part | Where | Notes |
+|---|---|---|
+| Database | Neon project `rentmyhome`, Frankfurt (eu-central-1), database `neondb` | tables and rules: `db/schema.sql` |
+| Host sign-in | Neon Auth (Managed Better Auth), email code | reached through `/api/auth` on the app's own address |
+| Host data | Neon Data API (schema `public`) | address in `config.js`; access decided by the rules in `db/schema.sql` |
+| Guest guide | Cloudflare function `/api/guide` | the guest code is the guest's access; it stops working the day after departure |
+| Photos and videos | Neon Object Storage, private bucket `rentmyhome-media` | uploads and short-lived links through `/api/media/*` |
+
+Public addresses are in `config.js` (Data API) and `wrangler.toml` (Auth, storage endpoint, bucket). Secrets are only in Cloudflare.
+
+## Neon (done)
+Project, Auth, Data API (exposing `public`, Neon's default grants off), Object Storage and the bucket are set up, and `db/schema.sql` has been run. After changes to the schema, run `db/schema.sql` again in the Neon SQL Editor (it can be run again safely). Auth needs: the **Email OTP** plugin on, and **trusted domains** `https://rentmyhome.pages.dev` (and your own domain if you add one).
+
+## Your steps
+
+### 1. Storage key (Neon)
+Neon Console → project `rentmyhome` → **Settings → Credentials** → create a credential with **storage:read** and **storage:write**. Copy the two values right away (the secret is shown once): the **token id** (access key id) and the **S3 secret access key**.
+
+### 2. Database connection string (Neon)
+Neon Console → project → **Connect** → database `neondb`, role `neondb_owner`, **pooled connection** → copy the connection string (`postgresql://…`).
+
+### 3. Cloudflare Pages
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** → repository `halle2001/rentmyhome`.
+2. Project name `rentmyhome`, production branch `main`.
+3. Build settings: Framework preset **None**, build command `npm run build`, build output directory `dist`.
+4. **Save and Deploy**. Sign-in, guest links and photos start working after step 5–6.
+5. The project → **Settings → Variables and Secrets** → add these as **Secret** (type "Secret", for Production and Preview):
+   - `DATABASE_URL`: the connection string from step 2
+   - `NEON_AUTH_COOKIE_SECRET`: 32+ random characters, e.g. from `openssl rand -base64 32` or a password manager
+   - `S3_ACCESS_KEY_ID`: the token id from step 1
+   - `S3_SECRET_ACCESS_KEY`: the secret from step 1
+6. **Deployments** → latest → **Retry deployment**, so the functions get the secrets.
+
+The other settings (Neon Auth URL, storage endpoint, region, bucket, Node compatibility) come from `wrangler.toml` in the repository.
+
+### 4. Check
+Open https://rentmyhome.pages.dev → **Jag hyr ut mitt boende → Logga in** → you get a code by email → add a home. Then add a stay and open its guest link in a private window.
+
+## Notes
+- **Email sender:** Neon Auth's built-in sender is fine to start with. For many hosts, connect your own sender in Neon Auth's email settings.
+- **Google sign-in:** not on yet. It needs the Google provider in Neon Auth and testing with the `/api/auth` pass-through; then set `GOOGLE_SIGNIN = true` in `config.js`.
+- **Deleting data:** "Radera mina uppgifter" removes a host's homes (homes shared with a co-host pass to them) and files. The login itself stays in Neon Auth; remove it there on request.
+- **Free plan:** 1 GB database, 5 GB Object Storage and 5 GB network transfer a month per project. Videos use transfer every time a guest plays them, so keep them short.

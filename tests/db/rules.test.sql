@@ -57,6 +57,10 @@ select pg_temp.check((public.guest_guide(lower(substr(c, 1, 5)) || '-' || substr
   from (select code c from codes where guest_name = 'Now guest') x;
 select pg_temp.check(jsonb_array_length(g->'sections') = 2 and g->'sections'->0->>'title' = 'TV', 'empty sections left out, in position order')
   from (select public.guest_guide(code) g from codes where guest_name = 'Now guest') x;
+reset role;
+update public.sections set media = '[{"path":"h/s/1.jpg","type":"image"}]' where title = 'TV';
+select pg_temp.check(g->'sections'->0->'media'->0->>'type' = 'image' and g->'sections'->0->'media'->0->>'path' = 'h/s/1.jpg', 'photos and videos are in the guide under "media"')
+  from (select public.guest_guide(code) g from codes where guest_name = 'Now guest') x;
 select pg_temp.check(g->'sections'->1->'items'->1->>'value' = '4821' and jsonb_array_length(g->'sections'->1->'items') = 2, 'secret shown while unlocked, empty rows left out')
   from (select public.guest_guide(code) g from codes where guest_name = 'Now guest') x;
 select pg_temp.check(g->>'unlocked' = 'false' and not (g->'sections'->1->'items'->1 ? 'value') and g->'sections'->1->'items'->1->>'locked' = 'true'
