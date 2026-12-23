@@ -37,7 +37,7 @@ export const nights = (arrive, depart) => Math.round((Date.parse(depart + "T12:0
 
 /** The first day secret rows (codes, passwords) show for a stay. */
 export const unlockFrom = (stay, unlockDays = 1) => addDays(stay.arrive, -Math.max(0, unlockDays | 0));
-/** Secret rows show from `unlockDays` before arrival to the day of departure. Same rule as guest_guide() in supabase/schema.sql. */
+/** Secret rows show from `unlockDays` before arrival to the day of departure. Same rule as guest_guide() in db/schema.sql. */
 export const isUnlocked = (stay, today, unlockDays = 1) => today >= unlockFrom(stay, unlockDays) && today <= stay.depart;
 
 /** The last day a guest's code opens the guide: the day after departure. Same as guest_access_until() in schema.sql. */

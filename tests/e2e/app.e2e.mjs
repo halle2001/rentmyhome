@@ -1,5 +1,5 @@
 // Browser test of the whole app in demo mode (no Supabase): a host writes a guide and adds stays, guests open it.
-// Run: npm run test:e2e   (needs playwright and its Chromium: npx playwright install chromium)
+// Run: npm run test:e2e   (needs playwright and its Chromium: npm i --no-save playwright && npx playwright install chromium)
 import { chromium } from "playwright";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const server = http.createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname); if (p.endsWith("/")) p += "index.html";
-  if (p === "/config.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end('export const SUPABASE_URL="";export const SUPABASE_ANON_KEY="";export const DB_SCHEMA="rentmyhome";export const MEDIA_BUCKET="rentmyhome-media";export const GOOGLE_SIGNIN=false;export const PRIVACY_CONTACT="test@example.com";'); }
+  if (p === "/config.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end('export const NEON_DATA_API_URL="";export const GOOGLE_SIGNIN=false;export const PRIVACY_CONTACT="test@example.com";'); }
   try { const b = await readFile(join(root, p)); res.writeHead(200, { "content-type": types[extname(p)] || "application/octet-stream" }); res.end(b); }
   catch { res.writeHead(404); res.end(); }
 }).listen(0);
@@ -100,7 +100,7 @@ await page.waitForSelector("#hostList .host-row");
 assert.match(await page.textContent("#hostList"), /Ägare/);
 await shot("03b-details-hosts");
 await page.click("text=Bjud in medvärd");
-await page.waitForSelector("text=kräver Supabase"); step("hosts listed; co-host invites need Supabase");
+await page.waitForSelector("text=kräver Neon"); step("hosts listed; co-host invites need Neon");
 
 await page.click(".tabs >> text=Gäster");
 const addStay = async (name, a, d) => {

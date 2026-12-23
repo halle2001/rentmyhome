@@ -1,0 +1,316 @@
+-- Rent My Home: database tables and access rules for Neon (Postgres + Neon Auth + Data API).
+-- Run all of it in the Neon SQL Editor AFTER turning on Auth and the Data API (they create the roles
+-- `authenticated` and `anonymous` and the function auth.user_id()). It can be run again safely.
+--
+-- Hosts sign in with Neon Auth. A home has one or more hosts (home_hosts; the creator is the owner, others join by
+-- invite link), guide sections (keys, Wi-Fi, TV, ... with text, rows, photos and videos) and stays (one per booking).
+-- Hosts read and write through the Data API with their login; the rules below decide what they see.
+-- Each stay has a random guest code. Guests have no account: the app's server function (functions/api/guide.js)
+-- calls guest_guide(code), which returns that one guide, with secret rows (door codes, passwords) only from
+-- `unlock_days` before arrival until the day of departure, and nothing once the day after departure has passed.
+-- Photos and videos are in Neon Object Storage; server functions hand out short-lived links after checking access.
+-- The Data API roles never read the tables of other hosts, and `anonymous` gets nothing.
+
+/* ---------- guest codes ---------- */
+-- 10 characters from an alphabet without look-alikes (no 0/O, 1/I/L). Random bytes come from gen_random_uuid().
+create or replace function public.new_guest_code() returns text
+language plpgsql volatile set search_path = '' as $$
+declare
+  alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  b bytea := decode(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex');
+  s text := '';
+begin
+  -- skip the uuid version/variant bytes (6 and 8) so every byte used is random
+  for i in 0..11 loop
+    if i not in (6, 8) then s := s || substr(alphabet, 1 + get_byte(b, i) % 31, 1); end if;
+  end loop;
+  return s;
+end $$;
+
+/* ---------- tables ---------- */
+create table if not exists public.homes (
+  id            uuid primary key default gen_random_uuid(),
+  owner_id      text not null default auth.user_id(),
+  name          text not null check (char_length(name) between 1 and 120),
+  address       text check (char_length(address) <= 300),
+  welcome       text check (char_length(welcome) <= 4000),
+  checkin_time  text check (char_length(checkin_time) <= 20),
+  checkout_time text check (char_length(checkout_time) <= 20),
+  host_name     text check (char_length(host_name) <= 120),
+  host_phone    text check (char_length(host_phone) <= 40),
+  lang          text not null default 'sv' check (lang in ('sv', 'en')),
+  timezone      text not null default 'Europe/Stockholm',
+  unlock_days   int  not null default 1 check (unlock_days between 0 and 14),
+  created_at    timestamptz not null default now()
+);
+create index if not exists homes_owner on public.homes (owner_id);
+
+create table if not exists public.sections (
+  id        uuid primary key default gen_random_uuid(),
+  home_id   uuid not null references public.homes(id) on delete cascade,
+  kind      text not null default 'custom' check (char_length(kind) <= 30),
+  title     text not null check (char_length(title) between 1 and 120),
+  body      text not null default '' check (char_length(body) <= 10000),
+  -- rows like {"label": "Door code", "value": "4821", "secret": true}
+  items     jsonb not null default '[]' check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 50),
+  -- photos and videos: [{"path": "<home>/<section>/<file>", "type": "image" | "video"}]
+  media     jsonb not null default '[]' check (jsonb_typeof(media) = 'array' and jsonb_array_length(media) <= 10),
+  position  int not null default 0
+);
+alter table public.sections add column if not exists media jsonb not null default '[]' check (jsonb_typeof(media) = 'array' and jsonb_array_length(media) <= 10);
+create index if not exists sections_home on public.sections (home_id, position);
+
+create table if not exists public.stays (
+  id          uuid primary key default gen_random_uuid(),
+  home_id     uuid not null references public.homes(id) on delete cascade,
+  guest_name  text not null check (char_length(guest_name) between 1 and 120),
+  arrive      date not null,
+  depart      date not null,
+  message     text check (char_length(message) <= 4000),
+  code        text not null unique default public.new_guest_code(),
+  created_at  timestamptz not null default now(),
+  check (depart >= arrive)
+);
+create index if not exists stays_home on public.stays (home_id, arrive);
+
+/* ---------- hosts: every home has one or more hosts; the one who made it is the owner ---------- */
+create table if not exists public.home_hosts (
+  home_id   uuid not null references public.homes(id) on delete cascade,
+  user_id   text not null,
+  role      text not null default 'host' check (role in ('owner', 'host')),
+  added_at  timestamptz not null default now(),
+  primary key (home_id, user_id)
+);
+create index if not exists home_hosts_user on public.home_hosts (user_id);
+
+-- A link a host sends to someone to make them a host too. Valid for 7 days, used once.
+create table if not exists public.host_invites (
+  token       text primary key default public.new_guest_code() || public.new_guest_code(),
+  home_id     uuid not null references public.homes(id) on delete cascade,
+  created_by  text not null default auth.user_id(),
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null default now() + interval '7 days'
+);
+
+/* ---------- helpers ---------- */
+create or replace function public.is_host(h uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.home_hosts where home_id = h and user_id = auth.user_id())
+$$;
+create or replace function public.is_owner(h uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.home_hosts where home_id = h and user_id = auth.user_id() and role = 'owner')
+$$;
+-- The day a guest's access to a stay ends: the day after departure.
+create or replace function public.guest_access_until(st public.stays) returns date
+language sql immutable set search_path = '' as $$ select st.depart + 1 $$;
+
+/* ---------- access rules ---------- */
+alter table public.homes       enable row level security;
+alter table public.sections    enable row level security;
+alter table public.stays       enable row level security;
+alter table public.home_hosts  enable row level security;
+alter table public.host_invites enable row level security;
+
+grant usage on schema public to authenticated;
+revoke all on public.homes, public.sections, public.stays, public.home_hosts, public.host_invites from anonymous;
+grant select, insert, update, delete on public.homes, public.sections, public.stays to authenticated;
+grant select, delete on public.home_hosts to authenticated;
+grant select, insert, delete on public.host_invites to authenticated;
+
+-- The guest code is always made by the database and never changed afterwards.
+create or replace function public.stays_fix_code() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then new.code := public.new_guest_code(); else new.code := old.code; end if;
+  return new;
+end $$;
+drop trigger if exists stays_fix_code on public.stays;
+create trigger stays_fix_code before insert or update on public.stays for each row execute function public.stays_fix_code();
+
+-- Whoever creates a home becomes its owner (first host).
+create or replace function public.homes_add_owner() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.home_hosts (home_id, user_id, role) values (new.id, new.owner_id, 'owner') on conflict do nothing;
+  return new;
+end $$;
+drop trigger if exists homes_add_owner on public.homes;
+create trigger homes_add_owner after insert on public.homes for each row execute function public.homes_add_owner();
+
+-- The owner column only changes through delete_my_data().
+create or replace function public.homes_keep_owner() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.owner_id is distinct from old.owner_id and current_setting('rmh.transfer', true) is distinct from 'on' then new.owner_id := old.owner_id; end if;
+  return new;
+end $$;
+drop trigger if exists homes_keep_owner on public.homes;
+create trigger homes_keep_owner before update on public.homes for each row execute function public.homes_keep_owner();
+
+-- Invite tokens are always made by the database.
+create or replace function public.host_invites_fix_token() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.token := public.new_guest_code() || public.new_guest_code();
+  new.expires_at := now() + interval '7 days';
+  return new;
+end $$;
+drop trigger if exists host_invites_fix_token on public.host_invites;
+create trigger host_invites_fix_token before insert on public.host_invites for each row execute function public.host_invites_fix_token();
+
+drop policy if exists "own homes" on public.homes;
+drop policy if exists "hosts read homes" on public.homes;
+drop policy if exists "hosts create homes" on public.homes;
+drop policy if exists "hosts change homes" on public.homes;
+drop policy if exists "owner deletes home" on public.homes;
+create policy "hosts read homes" on public.homes for select to authenticated
+  using (owner_id = (select auth.user_id()) or public.is_host(id));
+create policy "hosts create homes" on public.homes for insert to authenticated
+  with check (owner_id = (select auth.user_id()));
+create policy "hosts change homes" on public.homes for update to authenticated
+  using (public.is_host(id)) with check (public.is_host(id));
+create policy "owner deletes home" on public.homes for delete to authenticated
+  using (public.is_owner(id));
+
+drop policy if exists "sections of own homes" on public.sections;
+create policy "sections of own homes" on public.sections for all to authenticated
+  using (public.is_host(home_id)) with check (public.is_host(home_id));
+
+drop policy if exists "stays of own homes" on public.stays;
+create policy "stays of own homes" on public.stays for all to authenticated
+  using (public.is_host(home_id)) with check (public.is_host(home_id));
+
+-- Hosts see who else hosts their homes. The owner can remove other hosts; any host can leave.
+drop policy if exists "hosts see hosts" on public.home_hosts;
+create policy "hosts see hosts" on public.home_hosts for select to authenticated using (public.is_host(home_id));
+drop policy if exists "remove host" on public.home_hosts;
+create policy "remove host" on public.home_hosts for delete to authenticated
+  using (role <> 'owner' and (user_id = (select auth.user_id()) or public.is_owner(home_id)));
+
+drop policy if exists "hosts manage invites" on public.host_invites;
+create policy "hosts manage invites" on public.host_invites for all to authenticated
+  using (public.is_host(home_id)) with check (public.is_host(home_id) and created_by = (select auth.user_id()));
+
+/* ---------- co-hosts ---------- */
+-- The hosts of a home with their email addresses (from Neon Auth's user table), for the host page.
+drop function if exists public.list_hosts(uuid);
+create or replace function public.list_hosts(p_home uuid)
+returns table (user_id text, email text, role text, is_me boolean)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_host(p_home) then return; end if;
+  if to_regclass('neon_auth."user"') is not null then
+    return query execute
+      'select hh.user_id, u.email::text, hh.role, hh.user_id = auth.user_id()
+       from public.home_hosts hh left join neon_auth."user" u on u.id::text = hh.user_id
+       where hh.home_id = $1 order by hh.role = ''owner'' desc, hh.added_at' using p_home;
+  else
+    return query select hh.user_id, null::text, hh.role, hh.user_id = auth.user_id()
+      from public.home_hosts hh where hh.home_id = p_home order by hh.role = 'owner' desc, hh.added_at;
+  end if;
+end $$;
+revoke all on function public.list_hosts(uuid) from public;
+grant execute on function public.list_hosts(uuid) to authenticated;
+
+-- Accept a host invite: the signed-in (not guest) user becomes a host of the home. Returns the home id.
+create or replace function public.accept_host_invite(p_token text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare inv public.host_invites;
+begin
+  if auth.user_id() is null then raise exception 'sign in first' using errcode = '42501'; end if;
+  select * into inv from public.host_invites where token = upper(regexp_replace(coalesce(p_token, ''), '[^A-Za-z0-9]', '', 'g'));
+  if not found or inv.expires_at < now() then raise exception 'invite not found or expired' using errcode = 'P0002'; end if;
+  insert into public.home_hosts (home_id, user_id, role) values (inv.home_id, auth.user_id(), 'host') on conflict do nothing;
+  delete from public.host_invites where token = inv.token;
+  return inv.home_id;
+end $$;
+revoke all on function public.accept_host_invite(text) from public;
+grant execute on function public.accept_host_invite(text) to authenticated;
+
+-- Name of the home an invite is for, so the invite page can say it before the person accepts.
+create or replace function public.peek_host_invite(p_token text) returns text
+language sql stable security definer set search_path = '' as $$
+  select h.name from public.host_invites i join public.homes h on h.id = i.home_id
+  where i.token = upper(regexp_replace(coalesce(p_token, ''), '[^A-Za-z0-9]', '', 'g')) and i.expires_at >= now()
+$$;
+revoke all on function public.peek_host_invite(text) from public;
+grant execute on function public.peek_host_invite(text) to authenticated;
+
+/* ---------- the guide for one guest ---------- */
+-- Same rules as buildGuide() in src/guide.js: empty sections and rows are left out, secret rows lose their value
+-- unless today (in the home's time zone) is between arrive - unlock_days and depart.
+-- From the day after departure + 1 the code no longer opens the guide: {"expired": true}.
+-- Called by the server function functions/api/guide.js, which also turns media paths into short-lived links.
+create or replace function public.guest_guide(p_code text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  c text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  st public.stays; h public.homes;
+  today date; open boolean;
+begin
+  if char_length(c) <> 10 then return null; end if;
+  select * into st from public.stays where code = c;
+  if not found then return null; end if;
+  select * into h from public.homes where id = st.home_id;
+  today := (now() at time zone h.timezone)::date;
+  if today > public.guest_access_until(st) then
+    return jsonb_build_object('expired', true, 'home', jsonb_build_object('name', h.name));
+  end if;
+  open := today between st.arrive - h.unlock_days and st.depart;
+  return jsonb_build_object(
+    'home', jsonb_build_object('name', h.name, 'address', h.address, 'welcome', h.welcome,
+      'checkin_time', h.checkin_time, 'checkout_time', h.checkout_time,
+      'host_name', h.host_name, 'host_phone', h.host_phone, 'lang', h.lang),
+    'stay', jsonb_build_object('guest_name', st.guest_name, 'arrive', st.arrive, 'depart', st.depart, 'message', coalesce(st.message, '')),
+    'unlocked', open,
+    'unlock_from', st.arrive - h.unlock_days,
+    'access_until', public.guest_access_until(st),
+    'sections', coalesce((
+      select jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'title', s.title, 'body', s.body, 'rentmyhome-media', s.media,
+        'items', coalesce((
+          select jsonb_agg(case when coalesce((i->>'secret')::boolean, false) and not open
+                                then jsonb_build_object('label', i->>'label', 'secret', true, 'locked', true)
+                                else jsonb_build_object('label', i->>'label', 'value', i->>'value', 'secret', coalesce((i->>'secret')::boolean, false)) end
+                           order by n)
+          from jsonb_array_elements(s.items) with ordinality as x(i, n)
+          where btrim(coalesce(i->>'value', '')) <> ''), '[]'::jsonb))
+        order by s.position)
+      from public.sections s
+      where s.home_id = h.id
+        and (btrim(s.body) <> '' or jsonb_array_length(s.media) > 0
+             or exists (select 1 from jsonb_array_elements(s.items) i where btrim(coalesce(i->>'value', '')) <> ''))
+    ), '[]'::jsonb)
+  );
+end $$;
+revoke all on function public.guest_guide(text) from public;
+-- only the server function (database owner) calls it
+
+/* ---------- delete my data ---------- */
+-- Removes this app's data for the signed-in host (the login itself is removed with Neon Auth).
+-- Homes the user owns go to the longest-serving other host; homes with no other host are deleted
+-- (with their sections and stays). The app removes the deleted homes' files first and then signs out.
+create or replace function public.delete_my_data() returns void
+language plpgsql security definer set search_path = '' as $$
+declare r record; heir text;
+begin
+  if auth.user_id() is null then raise exception 'not signed in'; end if;
+  for r in select home_id from public.home_hosts where user_id = auth.user_id() and role = 'owner' loop
+    select user_id into heir from public.home_hosts where home_id = r.home_id and user_id <> auth.user_id() order by added_at limit 1;
+    if heir is null then
+      delete from public.homes where id = r.home_id;
+    else
+      perform set_config('rmh.transfer', 'on', true);
+      update public.homes set owner_id = heir where id = r.home_id;
+      perform set_config('rmh.transfer', 'off', true);
+      update public.home_hosts set role = 'owner' where home_id = r.home_id and user_id = heir;
+    end if;
+  end loop;
+  delete from public.home_hosts where user_id = auth.user_id();
+  delete from public.host_invites where created_by = auth.user_id();
+end $$;
+revoke all on function public.delete_my_data() from public;
+grant execute on function public.delete_my_data() to authenticated;
+
+revoke all on function public.new_guest_code() from public, anonymous;
+grant execute on function public.new_guest_code() to authenticated;

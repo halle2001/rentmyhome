@@ -3,7 +3,7 @@
 //   /join/TOKEN (co-host invite)  /h/ID[/guide|/stays|/details]  /h/ID/s/SECTION|new  /h/ID/stay/STAY|new  /h/ID/preview
 import { $, esc, lsGet, lsSet, toast, copyText, uuid } from "./util.js";
 import { t, lang, fmtDate, fmtRange } from "./i18n.js";
-import { api, cloudEnabled, signedIn, userEmail, myId, guestLogin, sendCode, verifyCode, signInWithGoogle, signOut, deleteAccount } from "./api.js";
+import { api, cloudEnabled, signedIn, userEmail, myId, sendCode, verifyCode, signInWithGoogle, signOut, deleteAccount } from "./api.js";
 import { buildGuide, formatBody, formatCode, normalizeCode, nights, stayStatus, todayIn, hasContent } from "./guide.js";
 import { prepare, mediaHtml, hydrate, MAX_PER_SECTION } from "./media.js";
 import { icon, KINDS, starterSections, hintFor } from "./templates.js";
@@ -246,7 +246,6 @@ async function showGuest(raw) {
   if (cached) paint(guideHtml(cached.guide, { code, savedAt: cached.at, stale: true }));
   else paint(`<p class="status">${t("loading")}</p>`);
   let g;
-  await guestLogin();
   try { g = await api.guestGuide(code); }
   catch (e) { if (!cached) paint(`${back("#/", t("back"))}<section class="panel"><p>${t(navigator.onLine === false ? "offlineErr" : "loadErr")}</p><button class="btn btn-plain" data-act="retry">${t("retry")}</button></section>`); return; }
   if (!g) {
@@ -278,14 +277,16 @@ async function loadHosts() {
 }
 async function showJoin(raw) {
   const token = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!cloudEnabled()) return paint(`${back("#/", t("back"))}<section class="panel"><p>${t("needsCloud")}</p></section>`);
+  // the home's name is only shown to someone signed in
+  if (!signedIn()) {
+    lsSet("rmh-join", token);
+    return paint(`<div class="intro"><h1>${t("invitedTitle")}</h1><p>${t("invitedSignIn")}</p></div><a class="btn btn-main" href="#/signin">${t("signIn")}</a>`);
+  }
   paint(`<p class="status">${t("loading")}</p>`);
   let name = null;
   try { name = await api.peekInvite(token); } catch (e) { }
-  if (!name) { lsSet("rmh-join", null); return paint(`${back("#/", t("back"))}<section class="panel"><p>${t(cloudEnabled() ? "inviteGone" : "needsCloud")}</p></section>`); }
-  if (!signedIn()) {
-    lsSet("rmh-join", token);
-    return paint(`<div class="intro"><h1>${esc(name)}</h1><p>${t("invitedSignIn")}</p></div><a class="btn btn-main" href="#/signin">${t("signIn")}</a>`);
-  }
+  if (!name) { lsSet("rmh-join", null); return paint(`${back("#/", t("back"))}<section class="panel"><p>${t("inviteGone")}</p></section>`); }
   paint(`<div class="intro"><h1>${esc(name)}</h1><p>${t("invitedAccept")}</p></div><button class="btn btn-main" data-act="accept" data-id="${token}">${t("acceptInvite")}</button>`);
 }
 
@@ -430,9 +431,8 @@ export function bind() {
         const btn = $("secSave");
         for (let i = 0; i < pending.length; i++) {
           if (btn) btn.textContent = t("uploading", i + 1, pending.length);
-          const m = pending[i], path = `${d.home.id}/${row.id}/${uuid()}.${m.ext}`;
-          await api.uploadMedia(path, m.blob, m.mime);
-          kept.push({ path, type: m.type });
+          const m = pending[i];
+          kept.push(await api.uploadMedia(d.home.id, row.id, m.blob, m.mime));
           await api.saveSection(d.home.id, { ...s, id: row.id, media: kept });
         }
       }

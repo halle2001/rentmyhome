@@ -1,11 +1,11 @@
 // Rent My Home service worker: lets the installed app open and work without a connection.
 // Pages and app files are fetched network-first, so updates arrive as soon as you are online;
 // the saved copies are used only without a connection.
-const CACHE = "rent-my-home-v2";
+const CACHE = "rent-my-home-v3";
 const SHELL = [
   "./", "index.html", "styles.css", "config.js", "manifest.webmanifest",
   "src/main.js", "src/ui.js", "src/i18n.js", "src/guide.js", "src/templates.js", "src/api.js", "src/media.js", "src/util.js",
-  "vendor/supabase.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
+  "vendor/neon.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];
 
 self.addEventListener("install", e => {
@@ -17,8 +17,8 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET") return;
-  // Never cache account and database traffic.
-  if (url.hostname.endsWith(".supabase.co") || url.hostname.endsWith(".supabase.in")) return;
+  // Never cache sign-in, database, server functions or photo/video links (they expire).
+  if (url.hostname.endsWith(".neon.tech") || (url.origin === location.origin && url.pathname.includes("/api/"))) return;
   if (req.mode === "navigate") {
     e.respondWith(
       fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put("index.html", copy)); return res; })

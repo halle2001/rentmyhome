@@ -1,0 +1,5 @@
+# Cloudflare Pages settings kept in the repository. Secrets are set in the dashboard (docs/neon-setup.md).
+name = "rentmyhome"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]

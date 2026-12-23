@@ -1,16 +1,11 @@
-// Settings for the Rent My Home backend (Supabase).
-// Leave SUPABASE_URL empty to run in demo mode: homes are then saved only on this device and guest links only open here.
-// The app shares the Embla Labs Supabase project with Embla Golf: its tables are in the schema `rentmyhome`
-// and its files in the bucket `rentmyhome-media` (see docs/supabase-setup.md).
-// The publishable key is meant to be public: access is controlled by the row-level security rules in supabase/schema.sql.
-// Never put the secret key (sb_secret_... / service_role) here.
-export const SUPABASE_URL = "";
-export const SUPABASE_ANON_KEY = "";
-export const DB_SCHEMA = "rentmyhome";
-export const MEDIA_BUCKET = "rentmyhome-media";
+// Settings for the Rent My Home backend (Neon). See docs/neon-setup.md.
+// Leave NEON_DATA_API_URL empty to run in demo mode: homes are then saved only on this device and guest links only open here.
+// Only public addresses go here. The database password and storage keys are secrets set in Cloudflare Pages, never here.
 
-// Show "Continue with Google" on the sign-in page. Google is set up in the shared project, but its consent screen
-// shows the Embla Golf name; turn on when that is fine (see docs/supabase-setup.md).
+// Neon → your project → Data API → the "REST API" address, e.g. https://ep-xxx.apirest.eu-central-1.aws.neon.tech/neondb/rest/v1
+export const NEON_DATA_API_URL = "";
+
+// Show "Continue with Google" on the sign-in page (needs Google set up in Neon Auth and tested, see docs/neon-setup.md).
 export const GOOGLE_SIGNIN = false;
 
 // Shown in the privacy text as the contact for questions about personal data. Leave empty to hide.

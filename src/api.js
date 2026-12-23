@@ -1,19 +1,21 @@
 // Data for hosts (homes, guide sections, stays) and guests (the guide for one stay).
-// Two backends with the same functions: Supabase when config.js has settings, otherwise a demo kept on this device.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, DB_SCHEMA, MEDIA_BUCKET } from "../config.js";
+// Two backends with the same functions: Neon when config.js has the Data API address, otherwise a demo kept on this device.
+// Neon: hosts sign in with Neon Auth (through /api/auth on this site) and use the Data API with their login;
+// guests and all photos/videos go through the server functions in functions/api/.
+import { NEON_DATA_API_URL } from "../config.js";
 import { buildGuide, newGuestCode, normalizeCode, todayIn } from "./guide.js";
 import { lsGet, lsSet, uuid } from "./util.js";
 
-export const cloudEnabled = () => !!(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase);
+export const cloudEnabled = () => !!(NEON_DATA_API_URL && window.neon);
 export const auth = { session: null };
 let sb = null;
 
-/* ---------- sign-in (Supabase only) ---------- */
+/* ---------- sign-in (Neon Auth, Supabase-style client from vendor/neon.js) ---------- */
 export function initAuth(onChange) {
   if (!cloudEnabled()) { onChange("DEMO", null); return; }
-  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    db: { schema: DB_SCHEMA || "public" },
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" }
+  sb = window.neon.createClient({
+    auth: { url: location.origin + "/api/auth" },
+    dataApi: { url: NEON_DATA_API_URL }
   });
   let last;
   const fire = (evt, s) => {
@@ -22,17 +24,11 @@ export function initAuth(onChange) {
     if (id !== last) { last = id; onChange(evt, s); }
   };
   sb.auth.onAuthStateChange((evt, s) => fire(evt, s));
-  sb.auth.getSession().then(({ data }) => fire("INITIAL_SESSION", data.session));
+  sb.auth.getSession().then(({ data }) => fire("INITIAL_SESSION", data?.session ?? null)).catch(() => fire("INITIAL_SESSION", null));
 }
-const isGuestLogin = s => !!s?.user?.is_anonymous;
-/** Signed in as a host (in demo mode the device is the host). A guest's temporary login does not count. */
-export const signedIn = () => !cloudEnabled() || (!!auth.session && !isGuestLogin(auth.session));
+/** Signed in as a host (in demo mode the device is the host). */
+export const signedIn = () => !cloudEnabled() || !!auth.session;
 export const myId = () => auth.session?.user?.id || "demo";
-/** Guests get a temporary anonymous login, so they can see the home's photos and videos. Fails quietly. */
-export async function guestLogin() {
-  if (!cloudEnabled() || auth.session) return;
-  try { const { data } = await sb.auth.signInAnonymously(); auth.session = data?.session || auth.session; } catch (e) { }
-}
 export const userEmail = () => auth.session?.user?.email || "";
 const here = () => location.origin + location.pathname;
 export async function sendCode(email) {
@@ -47,25 +43,40 @@ export async function signInWithGoogle() {
   const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: here() } });
   if (error) throw error;
 }
-export async function signOut() { if (sb) await sb.auth.signOut({ scope: "local" }); }
+export async function signOut() { if (sb) await sb.auth.signOut(); }
 export async function deleteAccount() {
   if (!sb) { lsSet(DEMO_KEY, null); await idb("clear").catch(() => { }); return; }
-  // files of homes that go away with the account (owned, no other host) are removed first
-  for (const h of await supa.listHomes()) {
+  // files of homes that go away (owned, no other host) are removed first
+  for (const h of await cloud.listHomes()) {
     if (h.owner_id !== myId()) continue;
-    if ((await supa.listHosts(h.id)).length > 1) continue;
-    const d = await supa.getHome(h.id);
-    await supa.removeMedia(d.sections.flatMap(s => (s.media || []).map(m => m.path))).catch(() => { });
+    if ((await cloud.listHosts(h.id)).length > 1) continue;
+    const d = await cloud.getHome(h.id);
+    await cloud.removeMedia(d.sections.flatMap(s => (s.media || []).map(m => m.path))).catch(() => { });
   }
   const { error } = await sb.rpc("delete_my_data");
   if (error) throw error;
-  await sb.auth.signOut({ scope: "local" });
+  await sb.auth.signOut();
 }
 
-/* ---------- Supabase backend ---------- */
+/* ---------- server functions ---------- */
+async function token() {
+  const { data } = await sb.auth.getSession();
+  return data?.session?.access_token || "";
+}
+async function call(path, init = {}) {
+  const r = await fetch(path, init);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.error || "HTTP " + r.status), { status: r.status, tooBig: r.status === 413 });
+  return body;
+}
+const hostCall = async (path, body) => call(path, {
+  method: "POST", headers: { authorization: "Bearer " + await token(), "content-type": "application/json" }, body: JSON.stringify(body)
+});
+
+/* ---------- Neon backend (Data API) ---------- */
 const ok = ({ data, error }) => { if (error) throw error; return data; };
 const HOME_COLS = "id, owner_id, name, address, welcome, checkin_time, checkout_time, host_name, host_phone, lang, timezone, unlock_days, created_at";
-const supa = {
+const cloud = {
   async listHomes() { return ok(await sb.from("homes").select("id, owner_id, name, address").order("created_at")); },
   async getHome(id) {
     const [home, sections, stays] = await Promise.all([
@@ -82,8 +93,8 @@ const supa = {
   },
   async updateHome(id, patch) { ok(await sb.from("homes").update(patch).eq("id", id)); },
   async deleteHome(id) {
-    const d = await supa.getHome(id);
-    if (d) await supa.removeMedia(d.sections.flatMap(s => (s.media || []).map(m => m.path))).catch(() => { });
+    const d = await cloud.getHome(id);
+    if (d) await cloud.removeMedia(d.sections.flatMap(s => (s.media || []).map(m => m.path))).catch(() => { });
     ok(await sb.from("homes").delete().eq("id", id));
   },
   async saveSection(homeId, s) {
@@ -101,15 +112,18 @@ const supa = {
       : ok(await sb.from("stays").insert({ ...row, home_id: homeId }).select().single());
   },
   async deleteStay(id) { ok(await sb.from("stays").delete().eq("id", id)); },
-  async guestGuide(code) { return ok(await sb.rpc("guest_guide", { p_code: code })); },
-  /* photos and videos */
-  async uploadMedia(path, blob, type) { ok(await sb.storage.from(BUCKET()).upload(path, blob, { contentType: type, upsert: false, cacheControl: "604800" })); },
-  async removeMedia(paths) { if (paths.length) ok(await sb.storage.from(BUCKET()).remove(paths)); },
-  async mediaUrls(paths) {
-    if (!paths.length) return {};
-    const data = ok(await sb.storage.from(BUCKET()).createSignedUrls(paths, 6 * 3600));
-    return Object.fromEntries(data.filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]));
+  async guestGuide(code) {
+    try { return await call("/api/guide?code=" + encodeURIComponent(code)); }
+    catch (e) { if (e.status === 404 || e.status === 400) return null; throw e; }
   },
+  /* photos and videos: through functions/api/media */
+  async uploadMedia(homeId, sectionId, blob, mime) {
+    return call(`/api/media/upload?home=${homeId}&section=${sectionId}`, {
+      method: "POST", headers: { authorization: "Bearer " + await token(), "content-type": mime }, body: blob
+    });
+  },
+  async removeMedia(paths) { if (paths.length) await hostCall("/api/media/delete", { paths }); },
+  async mediaUrls(paths) { return paths.length ? (await hostCall("/api/media/links", { paths })).links : {}; },
   /* co-hosts */
   async listHosts(homeId) { return ok(await sb.rpc("list_hosts", { p_home: homeId })); },
   async createInvite(homeId) { return ok(await sb.from("host_invites").insert({ home_id: homeId }).select("token").single()).token; },
@@ -120,7 +134,6 @@ const supa = {
 
 /* ---------- demo backend: everything in this browser ---------- */
 const DEMO_KEY = "rmh-demo";
-const BUCKET = () => MEDIA_BUCKET || "media";
 const load = () => lsGet(DEMO_KEY, { homes: [], sections: [], stays: [] });
 const save = db => lsSet(DEMO_KEY, db);
 const demo = {
@@ -165,7 +178,10 @@ const demo = {
     if (!home) return null;
     return buildGuide(home, db.sections.filter(s => s.home_id === home.id), stay, todayIn(home.timezone || "Europe/Stockholm"));
   },
-  async uploadMedia(path, blob) { await idb("put", path, blob); },
+  async uploadMedia(homeId, sectionId, blob, mime) {
+    const type = mime.startsWith("video/") ? "video" : "image", path = `${homeId}/${sectionId}/${uuid()}.${mime.split("/")[1]}`;
+    await idb("put", path, blob); return { path, type };
+  },
   async removeMedia(paths) { for (const p of paths) await idb("delete", p); },
   async mediaUrls(paths) {
     const out = {};
@@ -173,10 +189,10 @@ const demo = {
     return out;
   },
   async listHosts() { return [{ user_id: "demo", email: "", role: "owner", is_me: true }]; },
-  async createInvite() { throw Object.assign(new Error("needs Supabase"), { demo: true }); },
+  async createInvite() { throw Object.assign(new Error("needs Neon"), { demo: true }); },
   async removeHost() { },
   async peekInvite() { return null; },
-  async acceptInvite() { throw Object.assign(new Error("needs Supabase"), { demo: true }); }
+  async acceptInvite() { throw Object.assign(new Error("needs Neon"), { demo: true }); }
 };
 
 /* demo photos and videos live in IndexedDB (too big for localStorage) */
@@ -193,4 +209,4 @@ function idb(op, key, val) {
   });
 }
 
-export const api = new Proxy({}, { get: (_, k) => (cloudEnabled() ? supa : demo)[k] });
+export const api = new Proxy({}, { get: (_, k) => (cloudEnabled() ? cloud : demo)[k] });

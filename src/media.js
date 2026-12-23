@@ -1,6 +1,6 @@
 // Photos and short videos for guide sections: shrink photos before upload, check videos, and show them.
 import { esc } from "./util.js";
-export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;   // Supabase free plan upload limit
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;   // limit enforced by functions/api/media too
 export const MAX_PER_SECTION = 10;
 const MAX_SIDE = 1600;
 
@@ -27,10 +27,11 @@ export async function prepare(file) {
   return { blob: file, type: "image", mime: file.type || "image/jpeg", ext };
 }
 
-/** Markup for media; the address is filled in afterwards by hydrate() (signed links expire). */
-export const mediaHtml = list => list?.length ? `<div class="media">${list.map(m => m.type === "video"
-  ? `<video data-path="${esc(m.path)}" controls playsinline preload="metadata"></video>`
-  : `<img data-path="${esc(m.path)}" alt="" loading="lazy">`).join("")}</div>` : "";
+/** Markup for media. A guest's guide comes with ready links (m.url); otherwise hydrate() fills in data-path links. */
+export const mediaHtml = list => list?.length ? `<div class="media">${list.map(m => {
+  const src = m.url ? `src="${esc(m.url)}"` : `data-path="${esc(m.path)}"`;
+  return m.type === "video" ? `<video ${src} controls playsinline preload="metadata"></video>` : `<img ${src} alt="" loading="lazy">`;
+}).join("")}</div>` : "";
 
 /** Fill in the addresses of all media on the page. `getUrls(paths)` returns {path: url}. */
 export async function hydrate(getUrls, root = document) {
