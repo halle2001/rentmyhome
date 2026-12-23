@@ -4,8 +4,8 @@
 // and its files in the bucket `rentmyhome-media` (see docs/supabase-setup.md).
 // The publishable key is meant to be public: access is controlled by the row-level security rules in supabase/schema.sql.
 // Never put the secret key (sb_secret_... / service_role) here.
-export const SUPABASE_URL = "https://jnwfjbwffucicleocejk.supabase.co";
-export const SUPABASE_ANON_KEY = "sb_publishable_lIKWcQthOVn_ez49JEUXtg_6m8IjRjb";
+export const SUPABASE_URL = "";
+export const SUPABASE_ANON_KEY = "";
 export const DB_SCHEMA = "rentmyhome";
 export const MEDIA_BUCKET = "rentmyhome-media";
 
@@ -14,4 +14,4 @@ export const MEDIA_BUCKET = "rentmyhome-media";
 export const GOOGLE_SIGNIN = false;
 
 // Shown in the privacy text as the contact for questions about personal data. Leave empty to hide.
-export const PRIVACY_CONTACT = "egginfo@emblalabs.com";
+export const PRIVACY_CONTACT = "";
