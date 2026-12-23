@@ -13,7 +13,7 @@ Rent My Home has its own Neon project, separate from Embla Golf.
 Public addresses are in `config.js` (Data API) and `wrangler.toml` (Auth, storage endpoint, bucket). Secrets are only in Cloudflare.
 
 ## Neon (done)
-Project, Auth, Data API (exposing `public`, Neon's default grants off), Object Storage and the bucket are set up, and `db/schema.sql` has been run. After changes to the schema, run `db/schema.sql` again in the Neon SQL Editor (it can be run again safely). Auth needs: the **Email OTP** plugin on, and **trusted domains**: the app's address `https://rentmyhome.<your-subdomain>.workers.dev` (and your own domain if you add one).
+Project, Auth, Data API (exposing `public`, Neon's default grants off), Object Storage and the bucket are set up, and `db/schema.sql` has been run. After changes to the schema, run `db/schema.sql` again in the Neon SQL Editor (it can be run again safely). Auth needs: the **Email OTP** plugin on, and **trusted domains**: the app's address `https://rentmyhome.halle2001.workers.dev` (and your own domain if you add one).
 
 ## Your steps
 
@@ -27,7 +27,7 @@ Neon Console → project → **Connect** → database `neondb`, role `neondb_own
 1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Import a repository** → `halle2001/rentmyhome`.
 2. **Project name: `rentmyhome`** (must match `name` in `wrangler.toml`).
 3. Build command `npm run build`, deploy command `npx wrangler deploy`, root directory `/`. Production branch `main`.
-4. **Deploy**. The app (static files) is live at `https://rentmyhome.<your-subdomain>.workers.dev`; sign-in, guest links and photos start working after step 5.
+4. **Deploy**. The app (static files) is live at `https://rentmyhome.halle2001.workers.dev`; sign-in, guest links and photos start working after step 5.
 5. The Worker → **Settings → Variables and Secrets** → **Add**, type **Secret**, one for each:
    - `DATABASE_URL`: the connection string from step 2
    - `NEON_AUTH_COOKIE_SECRET`: 32+ random characters, e.g. from `openssl rand -base64 32` or a password manager

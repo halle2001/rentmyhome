@@ -6,6 +6,9 @@ name = "rentmyhome"
 main = "server/worker.js"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
+# serve the app at https://rentmyhome.halle2001.workers.dev (deploys keep it on)
+workers_dev = true
+preview_urls = true
 
 # wrangler deploy runs the build itself, so a deploy works even if Cloudflare's build command field is empty
 [build]
