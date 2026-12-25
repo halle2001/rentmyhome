@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
 
 /* ---------- stand-in backend, shared by all browsers in the test ---------- */
 const home = { id: "h1", owner_id: "owner@x", name: "Stugan", address: "", timezone: "Europe/Stockholm", lang: "sv", unlock_days: 1 };
