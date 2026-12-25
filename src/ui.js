@@ -41,8 +41,8 @@ export async function route() {
     return;
   }
   paint(`<p class="status">${t("loading")}</p>`);
-  let homes = [];
-  try { homes = await api.listHomes(); } catch (e) { fail(e); }
+  let homes = null;   // null: could not be loaded, which must not look like having no homes
+  try { homes = await api.listHomes(); } catch (e) { console.error(e); }
   paint(viewHomes(homes));
 }
 function paint(html) { if (html) { app().innerHTML = html; window.scrollTo(0, 0); } }
@@ -108,7 +108,8 @@ function viewError(msg) {
 function viewHomes(homes) {
   return `<div class="intro"><h1>${t("yourHomes")}</h1><p>${t("homesIntro")}</p></div>
     ${demoNote()}
-    <div class="list">${homes.map(h => `<a class="card-link" href="#/h/${h.id}">${icon("local")}<span><b>${esc(h.name)}</b><span class="muted">${esc(h.address || "")}</span></span><i>›</i></a>`).join("")}</div>
+    ${homes ? "" : `<section class="panel"><p>${t(navigator.onLine === false ? "offlineErr" : "loadErr")}</p><button class="btn btn-plain" data-act="retry">${t("retry")}</button></section>`}
+    <div class="list">${(homes || []).map(h => `<a class="card-link" href="#/h/${h.id}">${icon("local")}<span><b>${esc(h.name)}</b><span class="muted">${esc(h.address || "")}</span></span><i>›</i></a>`).join("")}</div>
     <a class="btn btn-main" href="#/new">${t("addHome")}</a>
     <div id="installBox"></div>
     ${codeBox()}
