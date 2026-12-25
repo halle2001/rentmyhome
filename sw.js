@@ -1,11 +1,11 @@
 // Rent My Home service worker: lets the installed app open and work without a connection.
 // Pages and app files are fetched network-first, so updates arrive as soon as you are online;
 // the saved copies are used only without a connection.
-const CACHE = "rent-my-home-v4";
+const CACHE = "rent-my-home-v5";
 const SHELL = [
   "./", "index.html", "styles.css", "config.js", "manifest.webmanifest",
   "src/main.js", "src/ui.js", "src/i18n.js", "src/guide.js", "src/templates.js", "src/api.js", "src/media.js", "src/util.js",
-  "vendor/neon.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
+  "vendor/neon.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/house.svg"
 ];
 
 self.addEventListener("install", e => {

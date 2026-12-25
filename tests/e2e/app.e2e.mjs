@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 const server = http.createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname); if (p.endsWith("/")) p += "index.html";
   if (p === "/config.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end('export const NEON_DATA_API_URL="";export const GOOGLE_SIGNIN=false;export const PRIVACY_CONTACT="test@example.com";'); }
@@ -66,6 +66,7 @@ await openSection("TV och streaming");
 await page.fill("#sBody", "1. Slå på TV:n med den svarta fjärrkontrollen\n2. Välj **HDMI 1**\n\nNetflix: https://netflix.com");
 await page.setInputFiles("#mediaIn", join(root, "icons", "icon-512.png"));
 await page.waitForSelector("#mediaEd .thumb img");
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the section editor fits the phone's width");
 await page.setInputFiles("#mediaIn", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
 await page.waitForSelector("text=Bara foton och video");
 await page.waitForTimeout(3000); await shot("02b-section-editor");
@@ -141,6 +142,8 @@ assert.doesNotMatch(await app(), /Värme och ventilation/, "empty parts hidden")
 await page.goto(base + "#/g/" + annaCode);
 await page.waitForSelector(".hero");
 assert.match(await page.textContent(".hero"), /Välkommen, Anna!/);
+await page.waitForFunction(() => document.querySelector(".hero .art")?.naturalWidth > 0);
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the guide fits the phone's width"); step("house picture shown, no sideways scrolling");
 assert.doesNotMatch(await app(), /hemligt123|4821/);
 assert.match(await app(), /Stugnet/);
 assert.match(await app(), /Portkoder och lösenord visas från/); step("future guest: secrets locked, other rows shown");

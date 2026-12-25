@@ -313,11 +313,13 @@ export function guideHtml(g, opts = {}) {
   };
   return `${opts.stale && opts.savedAt ? `<p class="status">${t("savedCopy", esc(fmtDate(new Date(opts.savedAt).toISOString().slice(0, 10))))}</p>` : ""}
     <article class="hero">
-      <span class="tag">${t("guide")}</span>
+      <img class="art" src="icons/house.svg" width="390" height="230" alt="">
+      <div class="hero-text">
       <h1>${esc(home.name)}</h1>
       ${stay ? `<p class="hello">${t("hello", esc(stay.guest_name))}</p>` : ""}
       ${facts}
       ${home.address ? `<a class="addr" href="${mapUrl(home.address)}" target="_blank" rel="noopener">${icon("arrival")}<span>${esc(home.address)}</span></a>` : ""}
+      </div>
     </article>
     ${stay?.message ? `<section class="panel msg">${formatBody(stay.message)}${home.host_name ? `<p class="sig">– ${esc(home.host_name)}</p>` : ""}</section>` : ""}
     ${home.welcome ? `<section class="panel prose">${formatBody(home.welcome)}</section>` : ""}
