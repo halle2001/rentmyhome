@@ -96,9 +96,10 @@ await page.fill("#hPhone", "070-123 45 67");
 await page.fill("#hWelcome", "Välkommen till stugan!");
 await page.click("form[data-form=details] >> text=Spara");
 await page.waitForSelector("text=Sparat"); step("details saved");
+await page.click(".tabs >> text=Värdar");
 await page.waitForSelector("#hostList .host-row");
 assert.match(await page.textContent("#hostList"), /Ägare/);
-await shot("03b-details-hosts");
+await shot("03b-hosts");
 await page.click("text=Bjud in medvärd");
 await page.waitForSelector("text=kräver Neon"); step("hosts listed; co-host invites need Neon");
 
