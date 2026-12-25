@@ -29,3 +29,8 @@ NEON_AUTH_URL = "https://ep-raspy-morning-bh0qwntp.neonauth.c-10.eu-central-1.aw
 S3_ENDPOINT = "https://br-bitter-mode-bh5i1hyi.storage.c-10.eu-central-1.aws.neon.tech"
 S3_REGION = "eu-central-1"
 S3_BUCKET = "rentmyhome-media"
+
+# Cloudflare builds a preview of every pull request (npx wrangler preview) and requires this block. It is empty on purpose:
+# previews don't inherit [vars] or secrets, so they show the app's pages but /api/* (sign-in, guest guides, photos)
+# has no access to the live database or files.
+[previews]

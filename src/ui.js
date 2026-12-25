@@ -1,6 +1,6 @@
 // Screens. Each view is an HTML string rendered into #app; buttons carry data-act, forms data-form.
 // Routes (in the address after #):  /  /signin  /new  /account  /privacy  /g/CODE (guest)
-//   /join/TOKEN (co-host invite)  /h/ID[/guide|/stays|/details]  /h/ID/s/SECTION|new  /h/ID/stay/STAY|new  /h/ID/preview
+//   /join/TOKEN (co-host invite)  /h/ID[/guide|/stays|/hosts|/details]  /h/ID/s/SECTION|new  /h/ID/stay/STAY|new  /h/ID/preview
 import { $, esc, lsGet, lsSet, toast, copyText, uuid } from "./util.js";
 import { t, lang, fmtDate, fmtRange } from "./i18n.js";
 import { api, cloudEnabled, signedIn, userEmail, myId, sendCode, verifyCode, signInWithGoogle, signOut, deleteAccount } from "./api.js";
@@ -37,7 +37,7 @@ export async function route() {
     if (sub === "stay") return paint(viewStay(parts[3]));
     if (sub === "preview") { paint(viewPreview()); return hydrate(api.mediaUrls); }
     paint(viewHome(sub || "guide"));
-    if ((sub || "guide") === "details") loadHosts();
+    if (sub === "hosts") loadHosts();
     return;
   }
   paint(`<p class="status">${t("loading")}</p>`);
@@ -126,7 +126,7 @@ function viewNewHome() {
 
 function viewHome(tab) {
   const { home, sections, stays } = state.data, id = home.id;
-  const tabs = ["guide", "stays", "details"].map(k => `<a href="#/h/${id}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${t("tab_" + k)}</a>`).join("");
+  const tabs = ["guide", "stays", "hosts", "details"].map(k => `<a href="#/h/${id}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${t("tab_" + k)}</a>`).join("");
   let body = "";
   if (tab === "guide") body = `<p class="muted small">${t("guideHelp")}</p>
     <div class="list">${sections.map((s, i) => {
@@ -166,10 +166,12 @@ function viewHome(tab) {
       ${field("hTz", t("timezone"), home.timezone || tz(), 'maxlength="60"')}
       <button class="btn btn-main">${t("save")}</button>
     </form>
-    <section class="panel"><h3>${t("hosts")}</h3><p class="muted small">${t("hostsHelp")}</p>
-      <div class="list" id="hostList"><p class="muted">${t("loading")}</p></div>
-      <button class="btn btn-plain" data-act="invite">${t("inviteHost")}</button></section>
-    ${home.owner_id === myId() ? `<button class="btn btn-danger" data-act="delhome">${t("deleteHome")}</button>` : `<button class="btn btn-danger" data-act="leave">${t("leaveHome")}</button>`}`;
+    ${home.owner_id === myId() ? `<button class="btn btn-danger" data-act="delhome">${t("deleteHome")}</button>` : ""}`;
+  if (tab === "hosts") body = `<p class="muted small">${t("hostsHelp")}</p>
+    <div class="list" id="hostList"><p class="muted">${t("loading")}</p></div>
+    <button class="btn btn-main" data-act="invite">${t("inviteHost")}</button>
+    <div id="inviteBox"></div>
+    ${home.owner_id === myId() ? "" : `<button class="btn btn-danger" data-act="leave">${t("leaveHome")}</button>`}`;
   return `${back("#/", t("yourHomes"))}
     <div class="intro"><h1>${esc(home.name)}</h1>${home.address ? `<p>${esc(home.address)}</p>` : ""}</div>
     <nav class="tabs">${tabs}</nav>${body}`;
@@ -375,9 +377,17 @@ export function bind() {
     if (act === "delmedia") { const [m] = state.media.splice(+b.dataset.i, 1); if (m.path) state.removed.push(m.path); $("mediaEd").innerHTML = mediaEdHtml(); hydrate(api.mediaUrls, $("mediaEd")); }
     if (act === "invite") guarded(async () => {
       const token = await api.createInvite(d.home.id), url = `${location.origin}${location.pathname}#/join/${token}`;
-      const text = t("inviteText", d.home.name);
+      $("inviteBox").innerHTML = `<section class="panel"><h3>${t("inviteReady")}</h3><p class="muted small">${t("inviteReadyHelp")}</p>
+        <input id="inviteUrl" readonly value="${esc(url)}" aria-label="${esc(t("inviteReady"))}">
+        <div class="row"><button class="btn btn-main" data-act="shareinvite">${t("share")}</button><button class="btn btn-plain" data-act="copyinvite">${t("copyLink")}</button></div></section>`;
+      $("inviteBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    // separate buttons: phones only open the share sheet or copy directly on a tap, not after waiting for the server
+    if (act === "copyinvite") copyText($("inviteUrl").value).then(ok => { if (ok) toast(t("inviteCopied")); else $("inviteUrl").select(); });
+    if (act === "shareinvite") guarded(async () => {
+      const url = $("inviteUrl").value, text = t("inviteText", d.home.name);
       if (navigator.share) { try { await navigator.share({ title: d.home.name, text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
-      toast(await copyText(`${text}\n${url}`) ? t("inviteCopied") : url);
+      if (await copyText(`${text}\n${url}`)) toast(t("inviteCopied")); else $("inviteUrl").select();
     });
     if (act === "removehost" && armed(b)) guarded(async () => { await api.removeHost(d.home.id, id); loadHosts(); });
     if (act === "leave" && armed(b)) guarded(async () => { await api.removeHost(d.home.id, myId()); toast(t("left")); go("#/"); });
@@ -409,7 +419,9 @@ export function bind() {
     if (form === "email") guarded(async () => {
       state.signin.email = v("emailIn"); await sendCode(state.signin.email); state.signin.sent = true; paint(viewSignIn()); $("otpIn")?.focus();
     });
-    if (form === "otp") guarded(async () => { await verifyCode(state.signin.email, v("otpIn").replace(/\s/g, "")); state.signin = { email: "", sent: false }; go("#/"); });
+    if (form === "otp") guarded(async () => { await verifyCode(state.signin.email, v("otpIn").replace(/\s/g, "")); state.signin = { email: "", sent: false };
+      const join = lsGet("rmh-join", null); go(join ? "#/join/" + join : "#/"); // someone invited goes back to the invite
+    });
     if (form === "newhome") guarded(async () => {
       const l = v("hLang") || lang();
       const home = await api.createHome({ name: v("hName"), address: v("hAddr") || null, lang: l, timezone: tz(), checkin_time: "15:00", checkout_time: "11:00", unlock_days: 1 }, starterSections(l));
@@ -418,7 +430,7 @@ export function bind() {
     if (form === "details") guarded(async () => {
       const patch = { name: v("hName"), address: v("hAddr") || null, welcome: v("hWelcome") || null, checkin_time: v("hIn") || null, checkout_time: v("hOut") || null,
         host_name: v("hHost") || null, host_phone: v("hPhone") || null, unlock_days: +v("hUnlock"), timezone: v("hTz") || tz() };
-      await api.updateHome(d.home.id, patch); Object.assign(d.home, patch); toast(t("saved")); paint(viewHome("details")); loadHosts();
+      await api.updateHome(d.home.id, patch); Object.assign(d.home, patch); toast(t("saved")); paint(viewHome("details"));
     });
     if (form === "section") guarded(async () => {
       const sid = f.dataset.id, old = d.sections.find(s => s.id === sid);
