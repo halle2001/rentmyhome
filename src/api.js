@@ -98,7 +98,7 @@ const cloud = {
     ok(await sb.from("homes").delete().eq("id", id));
   },
   async saveSection(homeId, s) {
-    const row = { kind: s.kind, title: s.title, body: s.body, items: s.items, media: s.media || [], position: s.position };
+    const row = { kind: s.kind, title: s.title, body: s.body, items: s.items, media: s.media || [], places: s.places || [], position: s.position };
     return s.id
       ? ok(await sb.from("sections").update(row).eq("id", s.id).select().single())
       : ok(await sb.from("sections").insert({ ...row, home_id: homeId }).select().single());

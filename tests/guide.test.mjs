@@ -91,3 +91,20 @@ test("guest access ends the day after departure; media passes through", async ()
   assert.equal(g.access_until, "2026-12-28");
   assert.deepEqual(g.sections[0].media, [{ path: "h/s/1.jpg", type: "image" }], "a section with only a photo is shown");
 });
+
+test("recommended places: cleaned, grouped, safe links", async () => {
+  const { cleanPlaces, groupPlaces, webUrl, placeMapUrl, PLACE_CATS } = await import("../src/places.js");
+  const { T } = await import("../src/i18n.js");
+  const places = [{ cat: "beach", name: " Badet ", note: "", secret_field: "x" }, { cat: "restaurant", name: "Krogen", booking: "https://krogen.se/boka" }, { cat: "restaurant", name: " " }, { cat: "nope", name: "Annat" }];
+  const sections = [{ id: "l", kind: "local", title: "Tips", body: "", items: [], position: 0, places }, { id: "e", kind: "local", title: "Tomt", places: [{ cat: "beach", name: "" }], position: 1 }];
+  const g = buildGuide({ name: "Stugan" }, sections, null, "");
+  assert.equal(g.sections.length, 1, "a section with only a place is shown, one with a nameless place is not");
+  assert.deepEqual(g.sections[0].places, [{ cat: "beach", name: "Badet" }, { cat: "restaurant", name: "Krogen", booking: "https://krogen.se/boka" }, { cat: "other", name: "Annat" }]);
+  assert.deepEqual(groupPlaces(cleanPlaces(places)).map(x => x.cat), ["restaurant", "beach", "other"]);
+  assert.equal(webUrl("krogen.se/boka"), "https://krogen.se/boka");
+  for (const bad of ["javascript:alert(1)", "javascript://a.b/%0aalert(1)", "data:text/html,x", "ring oss", "krogen", ""]) assert.equal(webUrl(bad), "", bad);
+  assert.equal(placeMapUrl({ name: "Badet" }), "");
+  assert.equal(placeMapUrl({ name: "Badet", address: "https://maps.app.goo.gl/x" }), "https://maps.app.goo.gl/x");
+  assert.match(placeMapUrl({ name: "A & B", address: "Storgatan 1" }), /query=A%20%26%20B%2C%20Storgatan%201$/);
+  for (const c of Object.keys(PLACE_CATS)) for (const l of ["sv", "en"]) assert.ok(T[l]["cat_" + c] && T[l]["note_" + c], c);
+});

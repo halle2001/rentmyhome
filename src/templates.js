@@ -2,7 +2,7 @@
 // Text that needs the host's own details is left empty (with a hint), so an unedited section stays hidden from guests.
 // Rows marked secret (codes, passwords) are only shown to a guest close to and during their stay.
 
-const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+export const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const ICONS = {
   arrival: svg('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
   entry: svg('<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>'),
@@ -37,7 +37,7 @@ export const TEMPLATES = {
     { kind: "rules", title: "Husregler", body: "- Ingen rökning inomhus\n- Inga fester\n- Tyst efter kl. 22\n- Säg till om något går sönder, det är lugnt", items: [] },
     { kind: "checkout", title: "Innan ni åker", body: "1. Diska eller starta diskmaskinen\n2. Ta ut soporna\n3. Stäng fönster och sänk värmen\n4. Släck lampor och lås dörren\n5. Lägg tillbaka nyckeln i nyckelboxen", items: [] },
     { kind: "emergency", title: "Nödläge och kontakter", hint: "Var säkringar, huvudkran och brandsläckare finns.", items: [{ label: "Nödnummer", value: "112", secret: false }, row("Värd"), row("Närmaste vårdcentral"), row("Säkringsskåp finns")] },
-    { kind: "local", title: "Tips i närheten", hint: "Mataffär, restauranger, bad, promenader, kollektivtrafik.", items: [] }
+    { kind: "local", title: "Tips i närheten", hint: "Några ord om området. Lägg restauranger, bad, affärer och annat som egna tips ovan.", items: [] }
   ],
   en: [
     { kind: "arrival", title: "Arrival and parking", hint: "How to find the place, which door, where to park? Add the nearest bus stop or station.", items: [row("Parking")] },
@@ -51,7 +51,7 @@ export const TEMPLATES = {
     { kind: "rules", title: "House rules", body: "- No smoking indoors\n- No parties\n- Quiet after 10 pm\n- Tell us if something breaks, it's fine", items: [] },
     { kind: "checkout", title: "Before you leave", body: "1. Wash up or start the dishwasher\n2. Take out the rubbish\n3. Close the windows and turn the heating down\n4. Switch off the lights and lock the door\n5. Put the key back in the key box", items: [] },
     { kind: "emergency", title: "Emergency and contacts", hint: "Where the fuse box, water main and fire extinguisher are.", items: [{ label: "Emergency number", value: "112", secret: false }, row("Host"), row("Nearest doctor"), row("Fuse box location")] },
-    { kind: "local", title: "Local tips", hint: "Shops, restaurants, swimming, walks, public transport.", items: [] }
+    { kind: "local", title: "Local tips", hint: "A few words about the area. Add restaurants, beaches, shops and more as tips above.", items: [] }
   ]
 };
 

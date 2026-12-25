@@ -1,5 +1,6 @@
 // Pure functions for the guest guide: guest codes, when codes unlock, the guide a guest sees, text formatting.
 // No DOM and no network, so they run in Node tests too.
+import { cleanPlaces } from "./places.js";
 
 /** Letters and digits that cannot be mixed up (no 0/O, 1/I/L). */
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -51,8 +52,8 @@ export function stayStatus(stay, today) {
 }
 
 /* ---------- the guide ---------- */
-/** True when a section has anything to show a guest (text or a row with a value). */
-export const hasContent = s => !!(String(s.body || "").trim() || (s.media || []).length || (s.items || []).some(i => String(i.value || "").trim()));
+/** True when a section has anything to show a guest (text, media, a row with a value or a named place). */
+export const hasContent = s => !!(String(s.body || "").trim() || (s.media || []).length || (s.items || []).some(i => String(i.value || "").trim()) || cleanPlaces(s.places).length);
 
 /**
  * The guide as a guest sees it. Empty sections and rows are left out; secret rows are locked (value removed)
@@ -62,7 +63,7 @@ export function buildGuide(home, sections, stay, today) {
   if (stay && today > accessUntil(stay)) return { expired: true, home: { name: home.name } };
   const unlocked = stay ? isUnlocked(stay, today, home.unlock_days ?? 1) : true;
   const secs = [...sections].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).filter(hasContent).map(s => ({
-    id: s.id, kind: s.kind, title: s.title, body: s.body || "", media: (s.media || []).map(m => ({ path: m.path, type: m.type })),
+    id: s.id, kind: s.kind, title: s.title, body: s.body || "", media: (s.media || []).map(m => ({ path: m.path, type: m.type })), places: cleanPlaces(s.places),
     items: (s.items || []).filter(i => String(i.value || "").trim()).map(i =>
       i.secret && !unlocked ? { label: i.label, secret: true, locked: true } : { label: i.label, value: i.value, secret: !!i.secret })
   }));

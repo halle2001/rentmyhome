@@ -173,3 +173,30 @@ form.inline .btn{flex:none}
 .host-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg);border-radius:3px;padding:10px 12px}
 .host-row>span:first-child{flex:1;min-width:0;word-break:break-all}
 .host-row .link{padding:4px}
+/* recommended places: host editor */
+.places-ed{display:flex;flex-direction:column;gap:12px}
+.place-ed{background:var(--bg);border:1px solid var(--line);border-radius:3px;scroll-margin-top:12px}
+.place-ed summary{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;list-style:none}
+.place-ed summary::-webkit-details-marker{display:none}
+.place-ed summary svg{width:24px;height:24px;color:var(--icon);flex:none}
+.place-ed summary>span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.place-flds{display:flex;flex-direction:column;gap:12px;padding:2px 14px 14px}
+.place-flds input,.place-flds textarea,.place-flds select{background:var(--surface)}
+.cat-add{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cat-add button{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 10px;border:1px dashed var(--muted);border-radius:3px;font-size:14px;font-weight:600;line-height:1.2;text-align:left}
+.cat-add svg{width:22px;height:22px;color:var(--icon);flex:none}
+/* recommended places: guest guide */
+.places{display:flex;flex-direction:column;gap:18px;min-width:0}
+.cat-filter{display:flex;flex-wrap:wrap;gap:6px}
+.cat-filter button{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:3px;font-size:14px;font-weight:600}
+.cat-filter button[aria-pressed=true]{background:var(--main);color:var(--main-ink);border-color:var(--main)}
+.place-group{display:flex;flex-direction:column;gap:8px}
+.place-group h3{display:flex;align-items:center;gap:8px}
+.place-group h3 svg{width:22px;height:22px;color:var(--icon);flex:none}
+.place{display:flex;flex-direction:column;gap:8px;background:var(--bg);border-radius:3px;padding:14px}
+.place-name{font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+.place-facts{list-style:none;margin:0;padding:0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.place-btns{display:flex;flex-wrap:wrap;gap:8px}
+.place-btns .btn{flex:1 1 84px;padding:0 6px}
+.place-btns .btn-main{flex-basis:100%}
+.place-btns .btn-plain{background:var(--surface);border:1px solid var(--line)}
