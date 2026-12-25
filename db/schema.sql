@@ -55,9 +55,12 @@ create table if not exists public.sections (
   items     jsonb not null default '[]' check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 50),
   -- photos and videos: [{"path": "<home>/<section>/<file>", "type": "image" | "video"}]
   media     jsonb not null default '[]' check (jsonb_typeof(media) = 'array' and jsonb_array_length(media) <= 10),
+  -- recommended places: [{"cat": "restaurant", "name": "...", "note", "distance", "address", "hours", "phone", "web", "booking"}] (src/places.js)
+  places    jsonb not null default '[]' check (jsonb_typeof(places) = 'array' and jsonb_array_length(places) <= 60),
   position  int not null default 0
 );
 alter table public.sections add column if not exists media jsonb not null default '[]' check (jsonb_typeof(media) = 'array' and jsonb_array_length(media) <= 10);
+alter table public.sections add column if not exists places jsonb not null default '[]' check (jsonb_typeof(places) = 'array' and jsonb_array_length(places) <= 60);
 create index if not exists sections_home on public.sections (home_id, position);
 
 create table if not exists public.stays (
@@ -238,7 +241,7 @@ revoke all on function public.peek_host_invite(text) from public;
 grant execute on function public.peek_host_invite(text) to authenticated;
 
 /* ---------- the guide for one guest ---------- */
--- Same rules as buildGuide() in src/guide.js: empty sections and rows are left out, secret rows lose their value
+-- Same rules as buildGuide() in src/guide.js: empty sections, rows and places without a name are left out, secret rows lose their value
 -- unless today (in the home's time zone) is between arrive - unlock_days and depart.
 -- From the day after departure + 1 the code no longer opens the guide: {"expired": true}.
 -- Called by the server route /api/guide (server/core.js), which also turns media paths into short-lived links.
@@ -268,6 +271,15 @@ begin
     'access_until', public.guest_access_until(st),
     'sections', coalesce((
       select jsonb_agg(jsonb_build_object('id', s.id, 'kind', s.kind, 'title', s.title, 'body', s.body, 'media', s.media,
+        'places', coalesce((
+          select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+              'cat', coalesce(nullif(btrim(p->>'cat'), ''), 'other'), 'name', btrim(p->>'name'),
+              'note', nullif(btrim(p->>'note'), ''), 'distance', nullif(btrim(p->>'distance'), ''),
+              'address', nullif(btrim(p->>'address'), ''), 'hours', nullif(btrim(p->>'hours'), ''),
+              'phone', nullif(btrim(p->>'phone'), ''), 'web', nullif(btrim(p->>'web'), ''),
+              'booking', nullif(btrim(p->>'booking'), ''))) order by n)
+          from jsonb_array_elements(s.places) with ordinality as y(p, n)
+          where btrim(coalesce(p->>'name', '')) <> ''), '[]'::jsonb),
         'items', coalesce((
           select jsonb_agg(case when coalesce((i->>'secret')::boolean, false) and not open
                                 then jsonb_build_object('label', i->>'label', 'secret', true, 'locked', true)
@@ -279,7 +291,8 @@ begin
       from public.sections s
       where s.home_id = h.id
         and (btrim(s.body) <> '' or jsonb_array_length(s.media) > 0
-             or exists (select 1 from jsonb_array_elements(s.items) i where btrim(coalesce(i->>'value', '')) <> ''))
+             or exists (select 1 from jsonb_array_elements(s.items) i where btrim(coalesce(i->>'value', '')) <> '')
+             or exists (select 1 from jsonb_array_elements(s.places) p where btrim(coalesce(p->>'name', '')) <> ''))
     ), '[]'::jsonb)
   );
 end $$;

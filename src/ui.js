@@ -7,6 +7,7 @@ import { api, cloudEnabled, signedIn, userEmail, myId, sendCode, verifyCode, sig
 import { buildGuide, formatBody, formatCode, normalizeCode, nights, stayStatus, todayIn, hasContent } from "./guide.js";
 import { prepare, mediaHtml, hydrate, MAX_PER_SECTION } from "./media.js";
 import { icon, KINDS, starterSections, hintFor } from "./templates.js";
+import { PLACE_CATS, MAX_PLACES, cleanPlace, cleanPlaces, groupPlaces, placeMapUrl, webUrl } from "./places.js";
 import { GOOGLE_SIGNIN, PRIVACY_CONTACT } from "../config.js";
 
 export const state = { route: [], data: null, guide: null, signin: { email: "", sent: false }, armed: null, busy: false };
@@ -132,8 +133,8 @@ function viewHome(tab) {
   if (tab === "guide") body = `<p class="muted small">${t("guideHelp")}</p>
     <div class="list">${sections.map((s, i) => {
       const filled = (s.items || []).filter(x => String(x.value || "").trim()).length, secret = (s.items || []).filter(x => x.secret && String(x.value || "").trim()).length;
-      const media = (s.media || []).length;
-      const info = !hasContent(s) ? `<span class="pill pill-off">${t("emptyHidden")}</span>` : `<span class="muted">${[filled ? t("rows", filled) + (secret ? ` · 🔒 ${secret}` : "") : "", media ? `📷 ${media}` : ""].filter(Boolean).join(" · ")}</span>`;
+      const media = (s.media || []).length, places = cleanPlaces(s.places).length;
+      const info = !hasContent(s) ? `<span class="pill pill-off">${t("emptyHidden")}</span>` : `<span class="muted">${[places ? t("places", places) : "", filled ? t("rows", filled) + (secret ? ` · 🔒 ${secret}` : "") : "", media ? `📷 ${media}` : ""].filter(Boolean).join(" · ")}</span>`;
       return `<div class="sec-row">
         <a class="sec-main" href="#/h/${id}/s/${s.id}">${icon(s.kind)}<span><b>${esc(s.title)}</b>${info}</span></a>
         <span class="updown"><button data-act="move" data-id="${s.id}" data-d="-1" ${i ? "" : "disabled"} aria-label="${esc(t("moveUp"))}">↑</button><button data-act="move" data-id="${s.id}" data-d="1" ${i < sections.length - 1 ? "" : "disabled"} aria-label="${esc(t("moveDown"))}">↓</button></span>
@@ -183,11 +184,13 @@ function viewSection(sid) {
   const s = sid === "new" ? { kind: "custom", title: "", body: "", items: [] } : sections.find(x => x.id === sid);
   if (!s) return viewError(t("notFound"));
   state.items = (s.items || []).map(x => ({ ...x }));
+  state.places = (s.places || []).map(x => ({ ...x }));
   state.media = (s.media || []).map(x => ({ ...x })); state.removed = [];
   return `${back(`#/h/${home.id}/guide`, home.name)}
     <form class="panel" data-form="section" data-id="${sid}">
       <div class="kind-pick" role="radiogroup" aria-label="${esc(t("icon"))}">${KINDS.map(k => `<label class="${k === s.kind ? "on" : ""}" title="${k}"><input type="radio" name="kind" value="${k}"${k === s.kind ? " checked" : ""}>${icon(k)}</label>`).join("")}</div>
       ${field("sTitle", t("title"), s.title, 'required maxlength="120"')}
+      <div id="placesEd" class="places-ed"${s.kind === "local" || state.places.length ? "" : " hidden"}>${placesEdHtml()}</div>
       ${area("sBody", t("text"), s.body, `rows="7" maxlength="10000" placeholder="${esc(hintFor(s.kind, home.lang) || t("textEx"))}"`)}
       <p class="muted small">${t("textHelp")}</p>
       <h3>${t("rowsTitle")}</h3><p class="muted small">${t("rowsHelp")}</p>
@@ -200,6 +203,46 @@ function viewSection(sid) {
       <button class="btn btn-main" id="secSave">${t("save")}</button>
     </form>
     ${sid !== "new" ? `<button class="btn btn-danger" data-act="delsec" data-id="${sid}">${t("deleteSection")}</button>` : ""}`;
+}
+/** The host's list of recommended places; shown for "Local tips" (kind local) and any section that already has places. */
+function placesEdHtml() {
+  const inp = (f, p, attrs = "") => `<label class="fld"><span>${t({ name: "placeName", distance: "placeDistance", address: "placeAddress", hours: "placeHours", phone: "placePhone", web: "placeWeb", booking: "placeBooking" }[f])}</span><input data-f="${f}" value="${esc(p[f])}" ${attrs}></label>`;
+  return `<h3>${t("placesTitle")}</h3><p class="muted small">${t("placesHelp")}</p>
+    ${state.places.length ? `<div class="list">${state.places.map((p, i) => {
+      const cat = PLACE_CATS[p.cat] ? p.cat : "other";
+      return `<details class="place-ed" data-i="${i}"${p.open ? " open" : ""}>
+      <summary>${PLACE_CATS[cat].icon}<span><b>${esc(p.name || t("newPlace"))}</b><span class="muted small">${t("cat_" + cat)}</span></span></summary>
+      <div class="place-flds">
+        ${inp("name", p, 'maxlength="120"')}
+        <label class="fld"><span>${t("placeCat")}</span><select data-f="cat">${Object.keys(PLACE_CATS).map(c => `<option value="${c}"${c === cat ? " selected" : ""}>${esc(t("cat_" + c))}</option>`).join("")}</select></label>
+        <label class="fld"><span>${t("placeNote")}</span><textarea data-f="note" rows="3" maxlength="1000" placeholder="${esc(t("note_" + cat))}">${esc(p.note)}</textarea></label>
+        ${PLACE_CATS[cat].book || p.booking ? inp("booking", p, 'inputmode="url" autocapitalize="off" maxlength="500" placeholder="https://"') : ""}
+        <div class="two">${inp("phone", p, 'type="tel" maxlength="40"')}${inp("web", p, 'inputmode="url" autocapitalize="off" maxlength="500"')}</div>
+        ${inp("address", p, 'maxlength="500"')}
+        <div class="two">${inp("distance", p, `maxlength="80" placeholder="${esc(t("placeDistanceEx"))}"`)}${inp("hours", p, `maxlength="200" placeholder="${esc(t("placeHoursEx"))}"`)}</div>
+        <button type="button" class="btn btn-plain btn-s" data-act="delplace" data-i="${i}">${t("removePlace")}</button>
+      </div></details>`;
+    }).join("")}</div>` : ""}
+    <div class="cat-add">${Object.entries(PLACE_CATS).map(([c, x]) => `<button type="button" data-act="addplace" data-cat="${c}">${x.icon}<span>${esc(t("cat_" + c))}</span></button>`).join("")}</div>`;
+}
+const readPlaces = () => [...document.querySelectorAll("#placesEd .place-ed")].map(d => {
+  const p = { open: d.open };
+  d.querySelectorAll("[data-f]").forEach(el => p[el.dataset.f] = el.value.trim());
+  return p;
+});
+const paintPlaces = () => { $("placesEd").innerHTML = placesEdHtml(); };
+/** The places to save, or null (with a message, and the tip opened) when one needs fixing. Tips left completely empty are dropped. */
+function checkedPlaces() {
+  const list = readPlaces().map(p => ({ ...cleanPlace(p) }));
+  const stop = (i, f, msg) => {
+    const d = document.querySelector(`#placesEd .place-ed[data-i="${i}"]`); d.open = true; d.querySelector(`[data-f=${f}]`)?.focus(); toast(msg); return null;
+  };
+  for (const [i, p] of list.entries()) {
+    if (Object.keys(p).length === 1) continue;
+    if (!p.name) return stop(i, "name", t("placeNoName"));
+    for (const f of ["booking", "web"]) if (p[f]) { const u = webUrl(p[f]); if (!u) return stop(i, f, t("placeBadUrl", p.name)); p[f] = u; }
+  }
+  return list.filter(p => p.name);
 }
 function mediaEdHtml() {
   return state.media.map((m, i) => `<div class="thumb">${m.file
@@ -297,6 +340,22 @@ const mapUrl = a => "https://www.google.com/maps/search/?api=1&query=" + encodeU
 const telHref = v => "tel:" + v.replace(/[^\d+]/g, "");
 const looksLikePhone = v => /^\+?[\d\s()-]{3,20}$/.test(v) && v.replace(/\D/g, "").length >= 3;
 
+/** Recommended places for the guest: a filter (from 3 categories), then a card per place with its buttons. */
+function placesHtml(list) {
+  const groups = groupPlaces(cleanPlaces(list)); if (!groups.length) return "";
+  const link = (href, label, main) => href ? `<a class="btn ${main ? "btn-main" : "btn-plain"} btn-s" href="${esc(href)}"${/^http/.test(href) ? ' target="_blank" rel="noopener"' : ""}>${label}</a>` : "";
+  const card = p => {
+    const facts = [p.distance, p.hours, /^https?:/i.test(p.address || "") ? "" : p.address].filter(Boolean);
+    const buttons = link(webUrl(p.booking), t(p.cat === "restaurant" ? "bookTable" : "book"), true)
+      + (p.phone && /\d/.test(p.phone) ? link(telHref(p.phone), t("call")) : "") + link(placeMapUrl(p), t("map")) + link(webUrl(p.web), t("website"));
+    return `<div class="place"><b class="place-name">${esc(p.name)}</b>${facts.length ? `<ul class="place-facts">${facts.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+      ${p.note ? `<div class="prose">${formatBody(p.note)}</div>` : ""}${buttons ? `<div class="place-btns">${buttons}</div>` : ""}</div>`;
+  };
+  return `<div class="places">
+    ${groups.length > 2 ? `<div class="cat-filter" role="group" aria-label="${esc(t("placeFilter"))}"><button data-act="placecat" data-cat="" aria-pressed="true">${t("allPlaces")}</button>${groups.map(g => `<button data-act="placecat" data-cat="${g.cat}" aria-pressed="false">${esc(t("cat_" + g.cat))}</button>`).join("")}</div>` : ""}
+    ${groups.map(g => `<section class="place-group" data-cat="${g.cat}"><h3>${PLACE_CATS[g.cat].icon}${esc(t("cat_" + g.cat))}</h3>${g.places.map(card).join("")}</section>`).join("")}</div>`;
+}
+
 /** The guide (as returned by guest_guide / buildGuide). Used for guests and the host's preview. */
 export function guideHtml(g, opts = {}) {
   const { home, stay, sections } = g;
@@ -328,7 +387,7 @@ export function guideHtml(g, opts = {}) {
     ${sections.length ? `<nav class="chips" aria-label="${esc(t("contents"))}">${sections.map(s => `<button data-act="jump" data-id="${esc(s.id)}">${icon(s.kind)}${esc(s.title)}</button>`).join("")}</nav>` : `<p class="muted">${t("emptyGuide")}</p>`}
     <div class="secs">${sections.map(s => `<details class="sec" id="sec-${esc(s.id)}"${["entry", "wifi"].includes(s.kind) ? " open" : ""}>
       <summary>${icon(s.kind)}<span>${esc(s.title)}</span></summary>
-      <div class="sec-body">${s.items.length ? `<div class="kvs">${s.items.map(x => item(x, s.kind)).join("")}</div>` : ""}<div class="prose">${formatBody(s.body)}</div>${mediaHtml(s.media)}</div>
+      <div class="sec-body">${s.items.length ? `<div class="kvs">${s.items.map(x => item(x, s.kind)).join("")}</div>` : ""}${s.body ? `<div class="prose">${formatBody(s.body)}</div>` : ""}${placesHtml(s.places)}${mediaHtml(s.media)}</div>
     </details>`).join("")}</div>
     ${home.host_name || home.host_phone ? `<section class="panel host"><h3>${t("yourHost")}</h3>${home.host_name ? `<p><b>${esc(home.host_name)}</b></p>` : ""}
       ${home.host_phone ? `<div class="row"><a class="btn btn-main" href="${telHref(home.host_phone)}">${t("call")}</a><a class="btn btn-plain" href="sms:${esc(home.host_phone.replace(/[^\d+]/g, ""))}">${t("sms")}</a></div>` : ""}</section>` : ""}
@@ -397,6 +456,18 @@ export function bind() {
     if (act === "accept") guarded(async () => { const hid = await api.acceptInvite(id); lsSet("rmh-join", null); toast(t("joined")); go(`#/h/${hid}/guide`); });
     if (act === "additem") { state.items = readItems(); state.items.push({ label: "", value: "", secret: false }); $("items").innerHTML = itemsHtml(); $("items").lastElementChild?.querySelector(".iL").focus(); }
     if (act === "delitem") { state.items = readItems(); state.items.splice(+b.dataset.i, 1); $("items").innerHTML = itemsHtml(); }
+    if (act === "addplace") {
+      state.places = readPlaces();
+      if (state.places.length >= MAX_PLACES) { toast(t("placeMax", MAX_PLACES)); return; }
+      state.places.forEach(p => p.open = false); state.places.push({ cat: b.dataset.cat, open: true }); paintPlaces();
+      const el = $("placesEd").querySelector(".place-ed:last-child"); el.scrollIntoView({ block: "start" }); el.querySelector("[data-f=name]").focus({ preventScroll: true });
+    }
+    if (act === "delplace") { state.places = readPlaces(); state.places.splice(+b.dataset.i, 1); paintPlaces(); }
+    if (act === "placecat") {
+      const box = b.closest(".places");
+      box.querySelectorAll(".cat-filter button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      box.querySelectorAll(".place-group").forEach(g => g.hidden = !!b.dataset.cat && g.dataset.cat !== b.dataset.cat);
+    }
     if (act === "delsec" && armed(b)) guarded(async () => { await api.removeMedia((d.sections.find(s => s.id === id)?.media || []).map(m => m.path)).catch(() => { }); await api.deleteSection(id); toast(t("deleted")); go(`#/h/${d.home.id}/guide`); });
     if (act === "delstay" && armed(b)) guarded(async () => { await api.deleteStay(id); toast(t("deleted")); go(`#/h/${d.home.id}/stays`); });
     if (act === "delhome" && armed(b)) guarded(async () => { await api.deleteHome(d.home.id); toast(t("deleted")); go("#/"); });
@@ -412,6 +483,8 @@ export function bind() {
       $("mediaEd").innerHTML = mediaEdHtml(); hydrate(api.mediaUrls, $("mediaEd"));
     }
     if (e.target.name === "kind") document.querySelectorAll(".kind-pick label").forEach(l => l.classList.toggle("on", l.querySelector("input").checked));
+    if (e.target.name === "kind") $("placesEd").hidden = e.target.value !== "local" && !$("placesEd").querySelector(".place-ed");
+    if (e.target.matches("#placesEd [data-f=cat]")) { state.places = readPlaces(); paintPlaces(); }
   });
   document.addEventListener("submit", e => {
     const f = e.target.closest("[data-form]"); if (!f) return;
@@ -437,9 +510,10 @@ export function bind() {
     });
     if (form === "section") guarded(async () => {
       const sid = f.dataset.id, old = d.sections.find(s => s.id === sid);
+      const places = checkedPlaces(); if (!places) return;
       const kept = state.media.filter(m => !m.file).map(({ path, type }) => ({ path, type }));
       const s = { id: old?.id, kind: f.querySelector("[name=kind]:checked")?.value || "custom", title: v("sTitle"), body: $("sBody").value.trim(),
-        items: readItems().filter(x => x.label || x.value), media: kept, position: old ? old.position : Math.max(-1, ...d.sections.map(x => x.position)) + 1 };
+        items: readItems().filter(x => x.label || x.value), media: kept, places, position: old ? old.position : Math.max(-1, ...d.sections.map(x => x.position)) + 1 };
       const pending = state.media.filter(m => m.file);
       const row = await api.saveSection(d.home.id, s);
       if (pending.length) {

@@ -8,6 +8,8 @@ Plain JavaScript, no build step for the app itself, published as a Cloudflare Wo
 
 **Hosts** sign in (a code by email) and add homes. Every home can have several hosts: on the **Hosts** tab a host sends each co-host an invite link (valid 7 days, works once). The creator is the owner and the only one who can delete the home or remove hosts. A new home starts with a ready guide of 12 sections, in Swedish or English. The host fills in what fits; empty sections are hidden from guests. Each section has free text (lists, numbered steps, bold, links) and **rows**: short facts with a Copy button, like *Wi-Fi password* or *Key box code*. Rows can be marked **secret**. Each section can also have up to 10 **photos or short videos** (e.g. the remote control or the ventilation panel); photos are shrunk on the phone before upload, videos up to 50 MB. They are stored in a private Neon Object Storage bucket; the app gets short-lived links from its server routes.
 
+**Local tips:** under *Local tips* the host adds recommended places by category (restaurants, cafés, bars, groceries, shops, beaches, walks, activities, children, sights, transport, pharmacy, other), each with a description, distance, opening hours and buttons for booking, calling, map and website.
+
 **Stays:** for every booking the host adds a stay (guest name, arrival, departure, optional personal message). Each stay gets a random guest code like `ABCDE-12345` and a link `…/#/g/ABCDE12345`; **Send** opens the phone's share sheet with a ready message.
 
 **Guests** log in with their guest code; it is their temporary access to that stay. It works from booking until the day after departure; after that the code no longer opens anything. They see check-in and check-out, the address (opens in Maps), the welcome text, all sections and a Call/Text button for the host. **Secret rows** (door codes, passwords) are only shown from the day before arrival (adjustable: 0–7 days) until the day of departure. This is enforced in the database (`guest_guide()` in `db/schema.sql`), not only in the app. Guests can never read the tables; the server route `/api/guide` gives them only the one guide for their code.
@@ -34,6 +36,7 @@ _headers              response headers for the static files (updates reach insta
 wrangler.toml         Cloudflare Worker settings: static files, routes, public settings
 src/
   guide.js            guest codes, unlock rules, the guide a guest sees, text formatting (pure functions, tested)
+  places.js           recommended places near the home: categories, links (pure functions, tested)
   templates.js        the starter guide (sv/en) and section icons
   media.js            photos and videos: shrinking, checks, showing
   api.js              data: Neon backend and the on-device demo backend, sign-in

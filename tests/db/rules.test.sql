@@ -69,6 +69,14 @@ select pg_temp.check(g->>'unlocked' = 'false' and not (g->'sections'->1->'items'
 select pg_temp.check((public.guest_guide(code))->>'unlock_from' = (current_date + 9)::text, 'unlock date is a day before arrival')
   from codes where guest_name = 'Later guest';
 
+-- recommended places: a section with only a named place is shown; unknown fields and nameless places are left out
+insert into public.sections (home_id, kind, title, places, position) values
+  ('10000000-0000-0000-0000-000000000001', 'local', 'Tips', '[{"cat":"restaurant","name":" Krogen ","booking":"https://krogen.se","note":"","x":"y"},{"cat":"beach","name":" "},{"name":"Annat"}]', 5),
+  ('10000000-0000-0000-0000-000000000001', 'local', 'Empty tips', '[{"cat":"beach","name":""}]', 6);
+select pg_temp.check(jsonb_array_length(g->'sections') = 3 and g->'sections'->2->'places' = '[{"cat":"restaurant","name":"Krogen","booking":"https://krogen.se"},{"cat":"other","name":"Annat"}]'
+  and g->'sections'->0->'places' = '[]', 'places are in the guide, cleaned')
+  from (select public.guest_guide(code) g from codes where guest_name = 'Later guest') x;
+
 -- expired stay: guide closed
 insert into public.stays (home_id, guest_name, arrive, depart) values ('10000000-0000-0000-0000-000000000001', 'Old guest', current_date - 10, current_date - 2);
 insert into codes select guest_name, code from public.stays where guest_name = 'Old guest';

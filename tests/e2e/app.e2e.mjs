@@ -91,6 +91,29 @@ await page.waitForSelector(".sec-row");
 assert.equal(await page.locator(".sec-row").count(), 13);
 assert.equal(await page.locator(".sec-main b").last().textContent(), "Bastu"); step("own section added last");
 
+await openSection("Tips i närheten");
+await page.click('.cat-add button:has-text("Restauranger")');
+const tip = page.locator(".place-ed[open]"), fill = (f, v) => tip.locator(`[data-f=${f}]`).fill(v);
+await fill("note", "Prova **rödingen**.");
+await page.click("form[data-form=section] >> text=Spara");
+await page.waitForSelector("text=Ge varje tips ett namn");
+await fill("name", "Sjökrogen"); await fill("booking", "javascript:alert(1)");
+await page.click("form[data-form=section] >> text=Spara");
+await page.waitForSelector("text=ser inte rätt ut");
+await fill("booking", "sjokrogen.example/boka"); await fill("phone", "0247-123 45"); await fill("address", "Hamngatan 2, Leksand");
+await fill("distance", "10 min promenad"); await fill("hours", "tis–sön 17–22"); await fill("web", "https://sjokrogen.example");
+await page.click('.cat-add button:has-text("Badstränder")');
+assert.equal(await tip.locator("[data-f=booking]").count(), 0, "no booking link for a beach");
+await fill("name", "Långbryggan"); await fill("note", "Sandstrand med brygga. Långgrunt, bra för barn."); await fill("distance", "5 min med cykel"); await fill("address", "https://maps.app.goo.gl/abc");
+await page.click('.cat-add button:has-text("Mataffärer")');
+await fill("name", "Byns livs");
+await page.click('.cat-add button:has-text("För barnen")');   // left empty: dropped when saving
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the tips editor fits the phone's width");
+await page.waitForTimeout(3000); await page.locator(".place-ed summary").first().click(); await shot("02c-tips-editor");
+await page.click("form[data-form=section] >> text=Spara");
+await page.waitForSelector(".sec-row");
+assert.match(await page.textContent('.sec-row:has-text("Tips i närheten")'), /3 tips/); step("tips added by category; missing name and bad link refused");
+
 await page.click(".tabs >> text=Uppgifter");
 await page.fill("#hHost", "Magnus");
 await page.fill("#hPhone", "070-123 45 67");
@@ -164,6 +187,18 @@ assert.equal(await page.locator('a[href="tel:0701234567"]').count(), 1); step("c
 await page.click('.chips button:has-text("Bastu")');
 assert.ok(await page.locator('details.sec:has-text("Bastu")').evaluate(d => d.open)); step("contents chips open the section");
 await shot("05-guest-open");
+const tips = page.locator('details.sec:has-text("Tips i närheten")');
+await tips.locator("summary").click();
+assert.equal(await tips.locator('a:has-text("Boka bord")').getAttribute("href"), "https://sjokrogen.example/boka");
+assert.equal(await tips.locator('a[href="tel:024712345"]').count(), 1);
+assert.match(await tips.locator('.place:has-text("Sjökrogen") a:has-text("Karta")').getAttribute("href"), /google\.com\/maps.*Hamngatan/);
+assert.equal(await tips.locator('.place:has-text("Långbryggan") a:has-text("Karta")').getAttribute("href"), "https://maps.app.goo.gl/abc");
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the tips fit the phone's width");
+if (process.env.SHOTS) await tips.screenshot({ path: `${process.env.SHOTS}/06-tips.png` });
+await tips.locator('.cat-filter button:has-text("Badstränder")').click();
+assert.equal(await tips.locator(".place:visible").count(), 1);
+await tips.locator('.cat-filter button:has-text("Alla")').click();
+assert.equal(await tips.locator(".place:visible").count(), 3); step("guest sees tips by category, can book, call, open the map and filter");
 assert.ok(await page.evaluate(c => !!localStorage.getItem("rmh-g-" + c), erikCode)); step("guide saved on the phone for offline use");
 
 await page.goto(base + "#/g/" + olleCode);
