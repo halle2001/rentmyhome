@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { homeOfPath, guestGuide, hostMedia, hostId, storage } from "../server/core.js";
 import { AwsClient } from "aws4fetch";
+import worker from "../server/worker.js";
 
 const H = "11111111-1111-4111-8111-111111111111", S = "22222222-2222-4222-8222-222222222222", F = "33333333-3333-4333-8333-333333333333";
 const P = `${H}/${S}/${F}.jpg`;
@@ -74,4 +75,21 @@ test("storage links are signed, path-style, and expire", async () => {
   assert.equal(u.searchParams.get("X-Amz-Expires"), "600");
   assert.match(u.searchParams.get("X-Amz-Credential"), /^AK\/\d{8}\/eu-central-1\/s3\/aws4_request$/);
   assert.ok(u.searchParams.get("X-Amz-Signature"));
+});
+
+test("sign-in: reopening the app still gives the host a JWT for the Data API", async () => {
+  // Neon Auth sends the JWT only in the set-auth-jwt header; the session in the body has a token the Data API refuses.
+  const now = new Date().toISOString(), later = new Date(Date.now() + 864e5).toISOString();
+  const session = { session: { id: "s", token: "opaque", userId: "u", expiresAt: later, createdAt: now, updatedAt: now },
+    user: { id: "u", email: "a@example.com", name: "A", emailVerified: true, createdAt: now, updatedAt: now } };
+  const env = { NEON_AUTH_URL: "https://ep.neonauth.example/neondb/auth", NEON_AUTH_COOKIE_SECRET: "x".repeat(32) };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(session, { headers: { "set-auth-jwt": "a.b.c" } });
+  try {
+    const cookie = "__Secure-neon-auth.session_token=opaque.sig";
+    const r = await worker.fetch(req("/api/auth/get-session", { headers: { cookie } }), env);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("set-auth-jwt"), "a.b.c");
+    assert.equal((await r.json()).user.id, "u");
+  } finally { globalThis.fetch = realFetch; }
 });

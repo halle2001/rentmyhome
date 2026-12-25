@@ -14,7 +14,9 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const home = { id: "h1", owner_id: "owner@x", name: "Stugan", address: "", timezone: "Europe/Stockholm", lang: "sv", unlock_days: 1 };
 const hosts = [{ user_id: "owner@x", role: "owner" }], invites = [];
 const isHost = me => hosts.some(h => h.user_id === me);
+let homesDown = false;
 const backend = (me, op, a) => {
+  if (homesDown && op === "select homes") throw new Error("down");
   if (op === "select homes") return isHost(me) ? [home] : [];
   if (op === "insert host_invites") { const token = "TOKEN" + (invites.length + 1); invites.push(token); return [{ token }]; }
   if (op === "delete home_hosts") { hosts.splice(hosts.findIndex(h => h.user_id === a.user_id), 1); return null; }
@@ -102,6 +104,11 @@ await join1.waitForFunction(() => location.hash === "#/"); step("a co-host canno
 await owner.reload(); await rows(owner).nth(1).waitFor();
 await owner.click("[data-act=removehost]"); await owner.click("[data-act=removehost]");
 await owner.waitForFunction(() => document.querySelectorAll("#hostList .host-row").length === 1); step("the owner can remove a co-host");
+
+homesDown = true;
+await owner.goto(base + "#/"); await owner.reload(); await owner.waitForSelector("text=Kunde inte ladda");
+homesDown = false;
+await owner.click("[data-act=retry]"); await owner.waitForSelector(".card-link:has-text('Stugan')"); step("homes that fail to load show an error and a retry, not an empty list");
 
 assert.deepEqual(errors, []); step("no script errors");
 await browser.close(); server.close();

@@ -12,6 +12,8 @@ export default {
     const url = new URL(request.url), p = url.pathname;
     try {
       if (p.startsWith("/api/auth/")) {
+        // Neon's session cache answers without the JWT (set-auth-jwt) that the Data API needs, so always ask Neon Auth itself
+        if (p === "/api/auth/get-session") { url.searchParams.set("disableCookieCache", "true"); request = new Request(url, request); }
         return await handleAuthProxyRequest({
           request, path: p.slice("/api/auth/".length),
           baseUrl: String(env.NEON_AUTH_URL).replace(/\/$/, ""),
