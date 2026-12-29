@@ -8,6 +8,9 @@ compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 # serve the app at https://rentmyhome.halle2001.workers.dev (deploys keep it on)
 workers_dev = true
+# The app's own address. emblalabs.com must be an active zone in the same Cloudflare account; Cloudflare then adds
+# the DNS record and certificate on deploy. The workers.dev address stays on, so guest links already sent keep working.
+routes = [{ pattern = "rentmyhome.emblalabs.com", custom_domain = true }]
 preview_urls = true
 
 # wrangler deploy runs the build itself, so a deploy works even if Cloudflare's build command field is empty

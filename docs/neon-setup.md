@@ -35,7 +35,8 @@ Neon Console → project → **Connect** → database `neondb`, role `neondb_own
    - `S3_SECRET_ACCESS_KEY`: the secret from step 1
 
    Secrets take effect at once; later deploys keep them.
-6. Send the app's workers.dev address, so it can be added as a trusted domain in Neon Auth.
+6. Every address the app is opened on must be a trusted domain in Neon Auth, or sign-in fails there. Added: `https://rentmyhome.halle2001.workers.dev` and `https://rentmyhome.emblalabs.com`.
+7. **Own address:** `routes` in `wrangler.toml` puts the app on `https://rentmyhome.emblalabs.com`. `emblalabs.com` must be an active domain in the same Cloudflare account, and `rentmyhome` must not already have a CNAME record there. The deploy adds the DNS record and certificate.
 
 The other settings (Neon Auth URL, storage endpoint, region, bucket, Node compatibility, which paths go to the server code) come from `wrangler.toml` in the repository.
 
@@ -47,8 +48,8 @@ Security check on the first live test: Neon Auth also allows password sign-up (t
 ## Notes
 - **Email sender:** Neon Auth's built-in sender is fine to start with. For many hosts, connect your own sender in Neon Auth's email settings.
 - **Google sign-in (hosts):** on (`GOOGLE_SIGNIN = true` in `config.js`). It goes through `/api/auth` like the email code: Neon Auth sends the host back to the app with a one-time verifier that the app swaps for a first-party login cookie. Neon's **shared** Google keys work for testing, but Google then shows Neon's name and logo and they are meant for development only. Before real hosts use it, add your own:
-  1. [Google Cloud Console](https://console.cloud.google.com/) → a project (e.g. "Rent My Home") → **Google Auth Platform → Branding**: app name *Rent My Home*, support email, authorized domain `halle2001.workers.dev` (or your own domain), developer contact → save. **Audience**: External → **Publish app**.
-  2. **Clients → Create client** → *Web application* → **Authorized redirect URIs**: `https://ep-raspy-morning-bh0qwntp.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth/callback/google` → **Authorized JavaScript origins**: `https://rentmyhome.halle2001.workers.dev` → Create. Copy the client ID and secret.
+  1. [Google Cloud Console](https://console.cloud.google.com/) → a project (e.g. "Rent My Home") → **Google Auth Platform → Branding**: app name *Rent My Home*, support email, authorized domains `emblalabs.com` and `halle2001.workers.dev`, developer contact → save. **Audience**: External → **Publish app**.
+  2. **Clients → Create client** → *Web application* → **Authorized redirect URIs**: `https://ep-raspy-morning-bh0qwntp.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth/callback/google` → **Authorized JavaScript origins**: `https://rentmyhome.emblalabs.com` and `https://rentmyhome.halle2001.workers.dev` → Create. Copy the client ID and secret.
   3. Neon Console → project `rentmyhome` → **Settings → Auth → OAuth providers** → Google **⋮ → Remove Google**, then **Add OAuth provider → Google** → paste the client ID and secret → Add. (Google sign-in is off for the minute in between.) The secret goes only into Neon.
 - **Deleting data:** "Radera mina uppgifter" removes a host's homes (homes shared with a co-host pass to them) and files. The login itself stays in Neon Auth; remove it there on request.
 - **Free plan:** 1 GB database, 5 GB Object Storage and 5 GB network transfer a month per project. Videos use transfer every time a guest plays them, so keep them short.
